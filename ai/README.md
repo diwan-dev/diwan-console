@@ -13,6 +13,7 @@ Skills:
 | Skill | Use it when |
 |---|---|
 | `diwan-console-usage` | Defining a command (`Command`, `CommandSpec`), declaring arguments and options, reading their values in the body and handling the console errors. |
+| `diwan-console-report-issue` | Filing a bug against Diwan Console. |
 
 The skill names start with `diwan-console-` so they sit next to the skills of other Diwan packages
 in one skills folder.
@@ -25,7 +26,7 @@ in one skills folder.
    `.claude/skills/` in the project or `~/.claude/skills/` for every project:
 
 ```bash
-cp -r ai/skills/diwan-console-usage .claude/skills/
+cp -r ai/skills/diwan-console-* .claude/skills/
 ```
 
 Other agents that support the Agent Skills format read the same folders from their own skills
