@@ -1,9 +1,9 @@
 // --- about start ---
-// desc: Package doc: the name forms of diwan-console (command names, input names, short names),
-//   not exported.
+// desc: Package doc: the name forms of diwan-console (command names, input names, short names)
+//   and its line breaks, not exported.
 // --- about end ---
 /**
- * Name forms shared by the concepts of diwan-console.
+ * Name forms and line breaks shared by the concepts of diwan-console.
  *
  * <p>This package is not exported and may change in any release.
  */

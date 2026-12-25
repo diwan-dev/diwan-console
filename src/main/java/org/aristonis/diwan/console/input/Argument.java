@@ -52,8 +52,9 @@ public final class Argument<T> extends Input<T> {
      * Makes an argument that has a default for when the user types nothing.
      *
      * <p>The default is fixed when the input is made. It is one object for every run and every
-     * thread, so it must be immutable. Help shows it, so it is never a secret. It may be a value
-     * the user could not type.
+     * thread, so it must be immutable. Help shows it, so it is never a secret. For a type made by
+     * {@link Values#choice} it has to be one of the offered constants. For any other type it may
+     * be a value the user could not type; the type is not asked about it.
      *
      * @param <T> the type of the value
      * @param name the name of the argument
@@ -61,12 +62,12 @@ public final class Argument<T> extends Input<T> {
      * @param defaultValue the value when nothing is typed
      * @return the argument
      * @throws DiwanConsoleBadDefinitionException if {@code name} does not have the allowed form
-     *     or {@code defaultValue} is {@code null}
+     *     or {@code defaultValue} is {@code null} or is not one of the constants of a choice
      * @throws NullPointerException if {@code name} or {@code type} is {@code null}
      */
     public static <T> Argument<T> value(String name, ValueType<T> type, T defaultValue) {
         requireNameForm(name, type);
-        requireDefault(name, defaultValue);
+        requireDefault(name, type, defaultValue);
         return new Argument<T>(name, type, false, false, defaultValue);
     }
 

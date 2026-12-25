@@ -1,6 +1,6 @@
 // --- about start ---
 // desc: Tests Values.choice: the words of the constants, exact matching, a Turkish default
-//   locale, bad definitions, copies and leaks.
+//   locale, bad definitions, copies, leaks and the default of a choice input.
 // outline: ValuesChoiceTest
 // --- about end ---
 package org.aristonis.diwan.console.input;
@@ -10,11 +10,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import org.aristonis.diwan.console.exception.BadDefinitionReason;
 import org.aristonis.diwan.console.exception.DiwanConsoleBadDefinitionException;
 import org.aristonis.diwan.console.internal.ListChecks;
@@ -45,6 +47,8 @@ class ValuesChoiceTest {
     private enum DoubleUnderscore { A__B }
 
     private enum SameWords { AB, ab }
+
+    private enum Severity { INFO, DEBUG }
 
     @Test
     void readsEachConstantByItsWord() throws Exception {
@@ -148,6 +152,97 @@ class ValuesChoiceTest {
         assertEquals(List.of("dark-blue", "light-pink"), words);
 
         ListChecks.assertRefusesEveryChange(words, "x");
+    }
+
+    @Test
+    void anOfferedConstantIsAcceptedAsTheDefault() {
+        ValueType<Color> type = Values.choice(Color.DARK_BLUE, Color.BRIGHT_RED);
+
+        Option<Color> option = Option.value("color", type, Color.BRIGHT_RED);
+        Argument<Color> argument = Argument.value("color", type, Color.DARK_BLUE);
+
+        assertEquals(Optional.of(Color.BRIGHT_RED), option.defaultValue());
+        assertEquals(Optional.of(Color.DARK_BLUE), argument.defaultValue());
+    }
+
+    @Test
+    void anOptionDefaultThatIsNotOfferedIsABadDefinition() {
+        ValueType<Color> type = Values.choice(Color.DARK_BLUE, Color.LIGHT_PINK);
+
+        assertBadDefault("color", BadDefinitionReason.DEFAULT_NOT_OFFERED,
+                () -> Option.value("color", type, Color.BRIGHT_RED));
+    }
+
+    @Test
+    void anArgumentDefaultThatIsNotOfferedIsABadDefinition() {
+        ValueType<Color> type = Values.choice(Color.DARK_BLUE, Color.LIGHT_PINK);
+
+        assertBadDefault("color", BadDefinitionReason.DEFAULT_NOT_OFFERED,
+                () -> Argument.value("color", type, Color.BRIGHT_RED));
+    }
+
+    @Test
+    void aNullDefaultOfAChoiceKeepsItsOwnReason() {
+        ValueType<Color> type = Values.choice(Color.DARK_BLUE);
+
+        assertBadDefault("color", BadDefinitionReason.NULL_DEFAULT,
+                () -> Option.value("color", type, null));
+        assertBadDefault("color", BadDefinitionReason.NULL_DEFAULT,
+                () -> Argument.value("color", type, null));
+    }
+
+    @Test
+    void aTypeOfTheClientIsNotAskedAboutTheDefault() {
+        ValueType<Color> type = new ValueType<Color>() {
+            @Override
+            public String label() {
+                return "color";
+            }
+
+            @Override
+            public Color read(String text) {
+                return fail("read at definition time");
+            }
+
+            @Override
+            public List<String> words() {
+                return fail("words asked at definition time");
+            }
+        };
+
+        Option<Color> option = Option.value("color", type, Color.BRIGHT_RED);
+        Argument<Color> argument = Argument.value("color", type, Color.BRIGHT_RED);
+
+        assertEquals(Optional.of(Color.BRIGHT_RED), option.defaultValue());
+        assertEquals(Optional.of(Color.BRIGHT_RED), argument.defaultValue());
+    }
+
+    @Test
+    @ResourceLock(Resources.LOCALE)
+    void theDefaultIsCheckedTheSameUnderATurkishDefaultLocale() throws Exception {
+        Locale previous = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            ValueType<Severity> type = Values.choice(Severity.INFO);
+
+            Option<Severity> option = Option.value("level", type, Severity.INFO);
+
+            assertEquals(Optional.of(Severity.INFO), option.defaultValue());
+            assertSame(Severity.INFO, type.read("info"));
+            assertBadDefault("level", BadDefinitionReason.DEFAULT_NOT_OFFERED,
+                    () -> Option.value("level", type, Severity.DEBUG));
+        } finally {
+            Locale.setDefault(previous);
+        }
+    }
+
+    private static void assertBadDefault(
+            String name, BadDefinitionReason reason, Executable definition) {
+        DiwanConsoleBadDefinitionException error =
+                assertThrows(DiwanConsoleBadDefinitionException.class, definition);
+
+        assertEquals(reason, error.reason());
+        assertEquals(name, error.name());
     }
 
     private static void assertBadChoice(Executable definition) {

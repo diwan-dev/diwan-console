@@ -70,8 +70,9 @@ public final class Option<T> extends Input<T> {
      * Makes an option that has a default for when the user does not type it.
      *
      * <p>The default is fixed when the input is made. It is one object for every run and every
-     * thread, so it must be immutable. Help shows it, so it is never a secret. It may be a value
-     * the user could not type.
+     * thread, so it must be immutable. Help shows it, so it is never a secret. For a type made by
+     * {@link Values#choice} it has to be one of the offered constants. For any other type it may
+     * be a value the user could not type; the type is not asked about it.
      *
      * @param <T> the type of the value
      * @param name the name of the option
@@ -79,12 +80,13 @@ public final class Option<T> extends Input<T> {
      * @param defaultValue the value when the option is not typed
      * @return the option
      * @throws DiwanConsoleBadDefinitionException if {@code name} does not have the allowed form
-     *     or is reserved, or {@code defaultValue} is {@code null}
+     *     or is reserved, or {@code defaultValue} is {@code null} or is not one of the constants
+     *     of a choice
      * @throws NullPointerException if {@code name} or {@code type} is {@code null}
      */
     public static <T> Option<T> value(String name, ValueType<T> type, T defaultValue) {
         requireOptionName(name, type);
-        requireDefault(name, defaultValue);
+        requireDefault(name, type, defaultValue);
         return new Option<T>(name, type, false, defaultValue, false);
     }
 

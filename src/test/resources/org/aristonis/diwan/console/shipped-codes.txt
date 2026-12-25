@@ -3,3 +3,7 @@
 diwan.console.WRONG_INPUT USAGE command,inputs,reason,position,causeType
 diwan.console.BAD_DEFINITION USAGE name,reason
 diwan.console.COMMAND_FAILED DATA command
+diwan.console.UNKNOWN_COMMAND USAGE command,reason
+diwan.console.CONTESTED_COMMAND USAGE command,claimants
+diwan.console.CALL_TOO_DEEP USAGE command,limit
+diwan.console.REENTRANT_BOOTSTRAP USAGE -

@@ -73,7 +73,7 @@ class CommandRunnerLeakTest {
             return 0;
         });
 
-        assertEquals(0, CommandRunner.run(command, Arrays.asList(SECRET)));
+        assertEquals(0, TestRuns.run(command, Arrays.asList(SECRET)));
         assertFalse(key.toString().contains("zqxdefault"), "input");
         assertFalse(withDefault.toString().contains("zqxdefault"), "spec");
         assertFalse(command.toString().contains("zqxdefault"), "command");
@@ -120,7 +120,7 @@ class CommandRunnerLeakTest {
         List<String> typed = Arrays.asList(words);
         return assertThrows(
                 DiwanConsoleWrongInputException.class,
-                () -> CommandRunner.run(command, typed));
+                () -> TestRuns.run(command, typed));
     }
 
     private static void assertHidden(DiwanConsoleWrongInputException error) {

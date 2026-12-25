@@ -38,9 +38,11 @@ public final class CommandAccess {
          * @param command the name of the command
          * @param tokens the typed words, unmodifiable
          * @param values the values of the inputs
+         * @param context the writers, the level and the way to call
          * @return the new run
          */
-        CommandRun create(String command, List<String> tokens, InputValues values);
+        CommandRun create(String command, List<String> tokens, InputValues values,
+                RunContext context);
     }
 
     /**
@@ -71,9 +73,11 @@ public final class CommandAccess {
      * @param command the name of the command
      * @param tokens the typed words, unmodifiable, kept as given
      * @param values the values of the inputs
+     * @param context the writers, the level and the way to call
      * @return the new run
      */
-    public static CommandRun newRun(String command, List<String> tokens, InputValues values) {
-        return runs.create(command, tokens, values);
+    public static CommandRun newRun(String command, List<String> tokens, InputValues values,
+            RunContext context) {
+        return runs.create(command, tokens, values, context);
     }
 }

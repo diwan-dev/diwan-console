@@ -39,6 +39,12 @@ public final class TokenReader {
      * accepted, the inputs that were not typed get their default, an empty {@link Optional},
      * {@code false} or an empty list. Lists are unmodifiable and keep the typed order.
      *
+     * <p>Before the first {@code --}, a word that chooses a {@link
+     * org.aristonis.diwan.console.Verbosity} level is skipped, unless an option takes the next
+     * word as its value; then the value is refused like any word that starts with a dash. A
+     * skipped word still counts in the positions that errors report. The words for help and
+     * version are not skipped.
+     *
      * <p>An {@link Error} thrown by a value type passes through. If a value type throws
      * {@link InterruptedException}, the interrupt flag of the thread is set again.
      *
@@ -114,7 +120,15 @@ public final class TokenReader {
                 optionsEnded = true;
             } else if (optionsEnded || word.equals(DASH) || !word.startsWith(DASH)) {
                 argument(word);
-            } else if (word.startsWith(END_OF_OPTIONS)) {
+            } else if (!RunFlags.isLevelWord(word)) {
+                // A level word belongs to the run, not to the inputs. It is left out before the
+                // short form is checked, which would refuse -vv as joined options.
+                namedOption(word);
+            }
+        }
+
+        private void namedOption(String word) {
+            if (word.startsWith(END_OF_OPTIONS)) {
                 longOption(word);
             } else {
                 shortOption(word);

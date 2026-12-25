@@ -51,9 +51,9 @@ class CommandRunnerThreadsTest {
 
         try {
             Future<Integer> first =
-                    executor.submit(() -> CommandRunner.run(command, Arrays.asList("1")));
+                    executor.submit(() -> TestRuns.run(command, Arrays.asList("1")));
             Future<Integer> second =
-                    executor.submit(() -> CommandRunner.run(command, Arrays.asList("2")));
+                    executor.submit(() -> TestRuns.run(command, Arrays.asList("2")));
 
             assertEquals(Integer.valueOf(1), first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS));
             assertEquals(Integer.valueOf(2), second.get(TIMEOUT_SECONDS, TimeUnit.SECONDS));

@@ -32,11 +32,16 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Guards the layering of the main console packages. The root may use {@code input},
- * {@code exception}, {@code internal.text}, {@code internal.token} and {@code internal.run};
- * {@code input} may use {@code exception} and {@code internal.text}; {@code internal.token} may
- * use the root, {@code input} and {@code exception}; {@code internal.run} may use the root and
- * {@code internal.token}; {@code exception} may use the root; {@code internal} and
- * {@code internal.text} may use no other console package.
+ * {@code exception}, {@code internal.text}, {@code internal.token}, {@code internal.run},
+ * {@code internal.kernel} and {@code internal.builtin}; {@code input} may use {@code exception}
+ * and {@code internal.text}; {@code internal.token} may use the root, {@code input} and
+ * {@code exception}; {@code internal.run} may use the root and {@code internal.token};
+ * {@code internal.kernel} may use the root, {@code exception}, {@code internal.text},
+ * {@code internal.token} and {@code internal.run}; {@code internal.builtin} may use the root,
+ * {@code input}, {@code exception}, {@code internal.text}, {@code internal.token} and
+ * {@code internal.kernel};
+ * {@code exception} may use the root; {@code internal} and {@code internal.text} may use no other
+ * console package.
  *
  * <p>The cycle check leaves the root out. The root holds the main types, the error code and the
  * base exception, so edges lead from the root to the other packages and from them back to the
@@ -55,18 +60,25 @@ class PackageLayoutGuardTest {
     private static final String TEXT_PACKAGE = INTERNAL_PACKAGE + ".text";
     private static final String TOKEN_PACKAGE = INTERNAL_PACKAGE + ".token";
     private static final String RUN_PACKAGE = INTERNAL_PACKAGE + ".run";
+    private static final String KERNEL_PACKAGE = INTERNAL_PACKAGE + ".kernel";
+    private static final String BUILTIN_PACKAGE = INTERNAL_PACKAGE + ".builtin";
     private static final String OWN_PREFIX = ROOT_PACKAGE + ".";
     private static final String STAR_SUFFIX = ".*";
     private static final String PACKAGE_INFO_FILE = "package-info.java";
     private static final Set<String> KNOWN_PACKAGES = Set.of(ROOT_PACKAGE, INPUT_PACKAGE,
-            EXCEPTION_PACKAGE, INTERNAL_PACKAGE, TEXT_PACKAGE, TOKEN_PACKAGE, RUN_PACKAGE);
+            EXCEPTION_PACKAGE, INTERNAL_PACKAGE, TEXT_PACKAGE, TOKEN_PACKAGE, RUN_PACKAGE,
+            KERNEL_PACKAGE, BUILTIN_PACKAGE);
     private static final Map<String, Set<String>> ALLOWED_EDGES = Map.of(
             ROOT_PACKAGE, Set.of(INPUT_PACKAGE, EXCEPTION_PACKAGE, TEXT_PACKAGE, TOKEN_PACKAGE,
-                    RUN_PACKAGE),
+                    RUN_PACKAGE, KERNEL_PACKAGE, BUILTIN_PACKAGE),
             INPUT_PACKAGE, Set.of(EXCEPTION_PACKAGE, TEXT_PACKAGE),
             TOKEN_PACKAGE, Set.of(ROOT_PACKAGE, INPUT_PACKAGE, EXCEPTION_PACKAGE),
             RUN_PACKAGE, Set.of(ROOT_PACKAGE, TOKEN_PACKAGE),
-            EXCEPTION_PACKAGE, Set.of(ROOT_PACKAGE));
+            EXCEPTION_PACKAGE, Set.of(ROOT_PACKAGE),
+            KERNEL_PACKAGE, Set.of(ROOT_PACKAGE, EXCEPTION_PACKAGE, TEXT_PACKAGE, TOKEN_PACKAGE,
+                    RUN_PACKAGE),
+            BUILTIN_PACKAGE, Set.of(ROOT_PACKAGE, INPUT_PACKAGE, EXCEPTION_PACKAGE,
+                    TEXT_PACKAGE, TOKEN_PACKAGE, KERNEL_PACKAGE));
     private static final Pattern IMPORT_PATTERN =
             Pattern.compile("(?m)^[ \\t]*import\\s+(?:static\\s+)?([\\w.]+(?:\\.\\*)?)\\s*;");
 
@@ -325,7 +337,20 @@ class PackageLayoutGuardTest {
                 TOKEN_PACKAGE + ">" + EXCEPTION_PACKAGE,
                 RUN_PACKAGE + ">" + ROOT_PACKAGE,
                 RUN_PACKAGE + ">" + TOKEN_PACKAGE,
-                EXCEPTION_PACKAGE + ">" + ROOT_PACKAGE);
+                EXCEPTION_PACKAGE + ">" + ROOT_PACKAGE,
+                ROOT_PACKAGE + ">" + KERNEL_PACKAGE,
+                ROOT_PACKAGE + ">" + BUILTIN_PACKAGE,
+                KERNEL_PACKAGE + ">" + ROOT_PACKAGE,
+                KERNEL_PACKAGE + ">" + EXCEPTION_PACKAGE,
+                KERNEL_PACKAGE + ">" + TEXT_PACKAGE,
+                KERNEL_PACKAGE + ">" + TOKEN_PACKAGE,
+                KERNEL_PACKAGE + ">" + RUN_PACKAGE,
+                BUILTIN_PACKAGE + ">" + ROOT_PACKAGE,
+                BUILTIN_PACKAGE + ">" + INPUT_PACKAGE,
+                BUILTIN_PACKAGE + ">" + EXCEPTION_PACKAGE,
+                BUILTIN_PACKAGE + ">" + TEXT_PACKAGE,
+                BUILTIN_PACKAGE + ">" + TOKEN_PACKAGE,
+                BUILTIN_PACKAGE + ">" + KERNEL_PACKAGE);
 
         assertEquals(List.of(), forbiddenEdges(allowed));
         assertFalse(findCycle(allowed).isEmpty());
@@ -339,6 +364,16 @@ class PackageLayoutGuardTest {
                 EXCEPTION_PACKAGE + ">" + INPUT_PACKAGE);
 
         assertEquals(List.of(EXCEPTION_PACKAGE + " -> " + INPUT_PACKAGE), forbiddenEdges(back));
+        assertFalse(findCycle(withoutRoot(back)).isEmpty());
+    }
+
+    @Test
+    void backEdgeFromKernelToBuiltInsIsForbiddenAndFormsACycle() {
+        Map<String, Set<String>> back = graph(
+                BUILTIN_PACKAGE + ">" + KERNEL_PACKAGE,
+                KERNEL_PACKAGE + ">" + BUILTIN_PACKAGE);
+
+        assertEquals(List.of(KERNEL_PACKAGE + " -> " + BUILTIN_PACKAGE), forbiddenEdges(back));
         assertFalse(findCycle(withoutRoot(back)).isEmpty());
     }
 

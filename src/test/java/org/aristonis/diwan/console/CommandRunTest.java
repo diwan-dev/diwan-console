@@ -1,21 +1,34 @@
 // --- about start ---
-// desc: Tests what a command body sees of its run: values, words and the way to stop.
-// outline: runOf, emptyRun
+// desc: Tests what a command body sees of its run: values, words, writers, level, calls and
+//   the way to stop.
+// outline: CommandRunTest, runOf, emptyRun, contextOf, nesting, writingBoth, meet
 // --- about end ---
 package org.aristonis.diwan.console;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.BrokenBarrierException;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.aristonis.diwan.console.exception.BadDefinitionReason;
 import org.aristonis.diwan.console.exception.DiwanConsoleBadDefinitionException;
 import org.aristonis.diwan.console.exception.DiwanConsoleCommandFailedException;
@@ -23,15 +36,29 @@ import org.aristonis.diwan.console.input.Argument;
 import org.aristonis.diwan.console.input.Input;
 import org.aristonis.diwan.console.input.Values;
 import org.aristonis.diwan.console.internal.run.CommandAccess;
+import org.aristonis.diwan.console.internal.run.CommandRunner;
+import org.aristonis.diwan.console.internal.run.RunContext;
+import org.aristonis.diwan.console.internal.run.TestRuns;
 import org.aristonis.diwan.console.internal.token.InputValues;
+import org.aristonis.diwan.console.internal.token.RunFlags;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class CommandRunTest {
+
+    private static final int TIMEOUT_SECONDS = 10;
+
+    private final StringWriter outputText = new StringWriter();
+    private final StringWriter errorText = new StringWriter();
+    private final PrintWriter output = new PrintWriter(outputText);
+    private final PrintWriter errors = new PrintWriter(errorText);
 
     private static CommandRun runOf(List<String> tokens, Map<Input<?>, Object> values) {
         // Making a command installs the way to a new run.
         Command.of(CommandSpec.of("migrate"), run -> 0);
-        return CommandAccess.newRun("migrate", tokens, new InputValues(values));
+        return CommandAccess.newRun(
+                "migrate", tokens, new InputValues(values), TestRuns.context());
     }
 
     private static CommandRun emptyRun() {
@@ -125,5 +152,333 @@ class CommandRunTest {
         assertEquals("zqxsecret", run.get(key));
         assertEquals("command run migrate", text);
         assertFalse(text.contains("zqxsecret"));
+    }
+
+    @Test
+    void resultsAndWarningsGoToTheirOwnWriter() throws Exception {
+        CommandRunner.run(writingBoth(), Collections.<String>emptyList(),
+                contextOf(Verbosity.NORMAL, nesting()));
+
+        assertEquals("result\n", outputText.toString());
+        assertEquals("warning\n", errorText.toString());
+    }
+
+    @Test
+    void oneWriterForBothKeepsTheOrder() throws Exception {
+        RunContext context = new RunContext(output, output, Verbosity.NORMAL, nesting());
+
+        CommandRunner.run(writingBoth(), Collections.<String>emptyList(), context);
+
+        assertEquals("result\nwarning\n", outputText.toString());
+    }
+
+    @Test
+    void aQuietRunDropsTheResultAndKeepsTheWarning() throws Exception {
+        CommandRunner.run(writingBoth(), Collections.<String>emptyList(),
+                contextOf(Verbosity.QUIET, nesting()));
+
+        assertEquals("", outputText.toString());
+        assertEquals("warning\n", errorText.toString());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "QUIET, QUIET, true",
+        "QUIET, NORMAL, false",
+        "NORMAL, QUIET, true",
+        "NORMAL, NORMAL, true",
+        "NORMAL, VERBOSE, false",
+        "VERY_VERBOSE, VERBOSE, true",
+        "VERY_VERBOSE, VERY_VERBOSE, true",
+        "VERY_VERBOSE, DEBUG, false",
+        "DEBUG, DEBUG, true"
+    })
+    void aLevelIsShownWhenTheRunIsAtLeastThatLevel(
+            Verbosity runLevel, Verbosity asked, boolean expected) throws Exception {
+        AtomicBoolean shown = new AtomicBoolean(!expected);
+        Command command = Command.of(CommandSpec.of("report"), run -> {
+            shown.set(run.shows(asked));
+            return 0;
+        });
+
+        CommandRunner.run(command, Collections.<String>emptyList(),
+                contextOf(runLevel, nesting()));
+
+        assertEquals(expected, shown.get());
+    }
+
+    @Test
+    void showsRefusesNull() {
+        CommandRun run = emptyRun();
+
+        assertThrows(NullPointerException.class, () -> run.shows(null));
+    }
+
+    @Test
+    void theLevelWordsStayAmongTheTokens() throws Exception {
+        List<String> seen = new ArrayList<>();
+        Command command = Command.of(CommandSpec.of("report"), run -> {
+            seen.addAll(run.tokens());
+            return 0;
+        });
+
+        CommandRunner.run(command, Arrays.asList("-q", "-vvv"),
+                contextOf(Verbosity.QUIET, nesting()));
+
+        assertEquals(Arrays.asList("-q", "-vvv"), seen);
+    }
+
+    @Test
+    void aClosedQuietWriterDoesNotReachTheNextRun() throws Exception {
+        List<PrintWriter> given = new ArrayList<>();
+        Command command = Command.of(CommandSpec.of("report"), run -> {
+            given.add(run.output());
+            run.output().println("dropped");
+            run.output().close();
+            return 0;
+        });
+
+        CommandRunner.run(command, Collections.<String>emptyList(),
+                contextOf(Verbosity.QUIET, nesting()));
+        RunContext second = contextOf(Verbosity.QUIET, nesting());
+
+        assertNotSame(given.get(0), second.output());
+        second.output().println("dropped");
+        assertFalse(second.output().checkError());
+        output.print("still open");
+        assertFalse(output.checkError());
+        assertEquals("still open", outputText.toString());
+    }
+
+    @Test
+    void runsOnTwoThreadsKeepTheirOwnLevel() throws Exception {
+        CyclicBarrier barrier = new CyclicBarrier(2);
+        Command command = Command.of(CommandSpec.of("report"), run -> {
+            meet(barrier);
+            run.output().print(run.shows(Verbosity.VERBOSE) ? "more" : "less");
+            run.errors().print("warning");
+            return 0;
+        });
+        StringWriter quietOutput = new StringWriter();
+        StringWriter quietErrors = new StringWriter();
+        RunContext quiet = new RunContext(new PrintWriter(quietOutput),
+                new PrintWriter(quietErrors), Verbosity.QUIET, nesting());
+        RunContext verbose = contextOf(Verbosity.VERBOSE, nesting());
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try {
+            Future<Integer> first = executor.submit(() ->
+                    CommandRunner.run(command, Collections.<String>emptyList(), quiet));
+            Future<Integer> second = executor.submit(() ->
+                    CommandRunner.run(command, Collections.<String>emptyList(), verbose));
+            first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            second.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertEquals("", quietOutput.toString());
+        assertEquals("warning", quietErrors.toString());
+        assertEquals("more", outputText.toString());
+        assertEquals("warning", errorText.toString());
+    }
+
+    @Test
+    void aCallWritesToTheSameWritersAndReturnsTheStatus() throws Exception {
+        AtomicInteger status = new AtomicInteger();
+        Command outer = Command.of(CommandSpec.of("deploy"), run -> {
+            run.output().print("before\n");
+            status.set(run.call("cache:clear"));
+            run.output().print("after\n");
+            return 0;
+        });
+        Command inner = Command.of(CommandSpec.of("cache:clear"), run -> {
+            run.output().print("cleared\n");
+            run.errors().print("slow\n");
+            return 3;
+        });
+
+        CommandRunner.run(outer, Collections.<String>emptyList(),
+                contextOf(Verbosity.NORMAL, nesting(inner)));
+
+        assertEquals(3, status.get());
+        assertEquals("before\ncleared\nafter\n", outputText.toString());
+        assertEquals("slow\n", errorText.toString());
+    }
+
+    @Test
+    void aSilentCallRunsTheCommandAndWritesNothing() throws Exception {
+        AtomicInteger runs = new AtomicInteger();
+        AtomicInteger status = new AtomicInteger();
+        Command outer = Command.of(CommandSpec.of("deploy"), run -> {
+            run.output().print("before\n");
+            status.set(run.callSilently("cache:clear"));
+            run.output().print("after\n");
+            return 0;
+        });
+        Command inner = Command.of(CommandSpec.of("cache:clear"), run -> {
+            runs.incrementAndGet();
+            run.output().print("cleared\n");
+            run.errors().print("slow\n");
+            return 3;
+        });
+
+        CommandRunner.run(outer, Collections.<String>emptyList(),
+                contextOf(Verbosity.NORMAL, nesting(inner)));
+
+        assertEquals(1, runs.get());
+        assertEquals(3, status.get());
+        assertEquals("before\nafter\n", outputText.toString());
+        assertEquals("", errorText.toString());
+    }
+
+    @Test
+    void aQuietRunHandsItsRealWriterToTheCalledCommand() throws Exception {
+        List<Object> received = new ArrayList<>();
+        RunContext.Caller recording = (command, arguments, out, err, level) -> {
+            received.addAll(Arrays.asList(out, err, level));
+            return 0;
+        };
+        Command outer = Command.of(CommandSpec.of("deploy"), run -> run.call("cache:clear"));
+
+        CommandRunner.run(outer, Collections.<String>emptyList(),
+                contextOf(Verbosity.QUIET, recording));
+
+        assertSame(output, received.get(0));
+        assertSame(errors, received.get(1));
+        assertEquals(Verbosity.QUIET, received.get(2));
+    }
+
+    @Test
+    void aLevelWordOfACalledCommandLeavesTheCallingRunAsItWas() throws Exception {
+        Command outer = Command.of(CommandSpec.of("deploy"), run -> {
+            run.call("cache:clear", "-q");
+            run.call("cache:clear", "-vvv");
+            run.output().print(run.shows(Verbosity.VERBOSE) ? "more" : "outer\n");
+            return 0;
+        });
+
+        CommandRunner.run(outer, Collections.<String>emptyList(),
+                contextOf(Verbosity.NORMAL, nesting(writingBoth())));
+
+        assertEquals("result\nouter\n", outputText.toString());
+        assertEquals("warning\nwarning\n", errorText.toString());
+    }
+
+    @Test
+    void aVerboseWordDoesNotEndAQuietOuterRun() throws Exception {
+        Command outer = Command.of(
+                CommandSpec.of("deploy"), run -> run.call("cache:clear", "-vvv"));
+
+        CommandRunner.run(outer, Collections.<String>emptyList(),
+                contextOf(Verbosity.QUIET, nesting(writingBoth())));
+
+        assertEquals("", outputText.toString());
+        assertEquals("warning\n", errorText.toString());
+    }
+
+    @Test
+    void theWordsOfACallAreCopiedAndReadOnly() {
+        List<List<String>> received = new ArrayList<>();
+        RunContext.Caller recording = (command, arguments, out, err, level) -> {
+            received.add(arguments);
+            return 0;
+        };
+        CommandRun run = CommandAccess.newRun("migrate", Collections.<String>emptyList(),
+                new InputValues(new HashMap<Input<?>, Object>()),
+                contextOf(Verbosity.NORMAL, recording));
+        String[] words = {"a", "b"};
+
+        run.call("cache:clear", words);
+        run.callSilently("cache:clear", words);
+        words[0] = "z";
+
+        for (List<String> list : received) {
+            assertEquals(Arrays.asList("a", "b"), list);
+            assertThrows(UnsupportedOperationException.class, () -> list.set(0, "z"));
+        }
+        assertEquals(2, received.size());
+    }
+
+    @Test
+    void aNullCommandArrayOrWordIsRefusedBeforeTheCall() {
+        AtomicInteger calls = new AtomicInteger();
+        RunContext.Caller counting =
+                (command, arguments, out, err, level) -> calls.incrementAndGet();
+        CommandRun run = CommandAccess.newRun("migrate", Collections.<String>emptyList(),
+                new InputValues(new HashMap<Input<?>, Object>()),
+                contextOf(Verbosity.NORMAL, counting));
+        Class<NullPointerException> refused = NullPointerException.class;
+
+        assertThrows(refused, () -> run.call(null));
+        assertThrows(refused, () -> run.call("x", (String[]) null));
+        assertThrows(refused, () -> run.call("x", "a", null));
+        assertThrows(refused, () -> run.callSilently(null));
+        assertThrows(refused, () -> run.callSilently("x", (String[]) null));
+        assertThrows(refused, () -> run.callSilently("x", "a", null));
+        assertEquals(0, calls.get());
+        run.call("x", "a");
+        assertEquals(1, calls.get());
+    }
+
+    @Test
+    void whatTheCalledCommandThrowsPassesUnchanged() {
+        AssertionError error = new AssertionError("inner");
+        IllegalStateException exception = new IllegalStateException("inner");
+        RunContext.Caller failing = (command, arguments, out, err, level) -> {
+            if (command.equals("error")) {
+                throw error;
+            }
+            throw exception;
+        };
+        CommandRun run = CommandAccess.newRun("migrate", Collections.<String>emptyList(),
+                new InputValues(new HashMap<Input<?>, Object>()),
+                contextOf(Verbosity.NORMAL, failing));
+
+        assertSame(error, assertThrows(AssertionError.class, () -> run.call("error")));
+        assertSame(error, assertThrows(AssertionError.class, () -> run.callSilently("error")));
+        assertSame(exception,
+                assertThrows(IllegalStateException.class, () -> run.call("exception")));
+        assertSame(exception,
+                assertThrows(IllegalStateException.class, () -> run.callSilently("exception")));
+    }
+
+    private RunContext contextOf(Verbosity level, RunContext.Caller caller) {
+        return new RunContext(output, errors, level, caller);
+    }
+
+    /** A caller that runs the given commands by name, with the level rule of a real run. */
+    private static RunContext.Caller nesting(Command... commands) {
+        return new RunContext.Caller() {
+            @Override
+            public int call(String name, List<String> arguments, PrintWriter out,
+                    PrintWriter err, Verbosity outer) {
+                Verbosity level = RunFlags.of(arguments).level(outer);
+                for (Command command : commands) {
+                    if (command.spec().name().equals(name)) {
+                        try {
+                            return CommandRunner.run(command, arguments,
+                                    new RunContext(out, err, level, this));
+                        } catch (Exception failure) {
+                            throw new AssertionError(failure);
+                        }
+                    }
+                }
+                throw new AssertionError("no command " + name);
+            }
+        };
+    }
+
+    private static Command writingBoth() {
+        return Command.of(CommandSpec.of("cache:clear"), run -> {
+            run.output().print("result\n");
+            run.errors().print("warning\n");
+            return 0;
+        });
+    }
+
+    private static void meet(CyclicBarrier barrier)
+            throws InterruptedException, BrokenBarrierException, TimeoutException {
+        barrier.await(TIMEOUT_SECONDS, TimeUnit.SECONDS);
     }
 }

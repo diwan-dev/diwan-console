@@ -25,7 +25,11 @@ class DiwanConsoleErrorCodeTest {
                 List.of(
                         "diwan.console.WRONG_INPUT",
                         "diwan.console.BAD_DEFINITION",
-                        "diwan.console.COMMAND_FAILED"),
+                        "diwan.console.COMMAND_FAILED",
+                        "diwan.console.UNKNOWN_COMMAND",
+                        "diwan.console.CONTESTED_COMMAND",
+                        "diwan.console.CALL_TOO_DEEP",
+                        "diwan.console.REENTRANT_BOOTSTRAP"),
                 codes);
     }
 
@@ -42,6 +46,10 @@ class DiwanConsoleErrorCodeTest {
         assertEquals(ErrorKind.USAGE, DiwanConsoleErrorCode.WRONG_INPUT.kind());
         assertEquals(ErrorKind.USAGE, DiwanConsoleErrorCode.BAD_DEFINITION.kind());
         assertEquals(ErrorKind.DATA, DiwanConsoleErrorCode.COMMAND_FAILED.kind());
+        assertEquals(ErrorKind.USAGE, DiwanConsoleErrorCode.UNKNOWN_COMMAND.kind());
+        assertEquals(ErrorKind.USAGE, DiwanConsoleErrorCode.CONTESTED_COMMAND.kind());
+        assertEquals(ErrorKind.USAGE, DiwanConsoleErrorCode.CALL_TOO_DEEP.kind());
+        assertEquals(ErrorKind.USAGE, DiwanConsoleErrorCode.REENTRANT_BOOTSTRAP.kind());
     }
 
     @Test
@@ -55,6 +63,18 @@ class DiwanConsoleErrorCodeTest {
         assertEquals(
                 List.of("command"),
                 new ArrayList<>(DiwanConsoleErrorCode.COMMAND_FAILED.contextKeys()));
+        assertEquals(
+                List.of("command", "reason"),
+                new ArrayList<>(DiwanConsoleErrorCode.UNKNOWN_COMMAND.contextKeys()));
+        assertEquals(
+                List.of("command", "claimants"),
+                new ArrayList<>(DiwanConsoleErrorCode.CONTESTED_COMMAND.contextKeys()));
+        assertEquals(
+                List.of("command", "limit"),
+                new ArrayList<>(DiwanConsoleErrorCode.CALL_TOO_DEEP.contextKeys()));
+        assertEquals(
+                List.of(),
+                new ArrayList<>(DiwanConsoleErrorCode.REENTRANT_BOOTSTRAP.contextKeys()));
     }
 
     @Test

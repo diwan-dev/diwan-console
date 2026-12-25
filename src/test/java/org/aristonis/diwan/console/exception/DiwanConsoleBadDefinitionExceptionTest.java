@@ -58,6 +58,15 @@ class DiwanConsoleBadDefinitionExceptionTest {
                 "the short name of option x is reserved");
         sentences.put(
                 BadDefinitionReason.UNKNOWN_INPUT, "input x is not declared by the command");
+        sentences.put(
+                BadDefinitionReason.UNKNOWN_DEFAULT_COMMAND,
+                "default command x is not a name of any command");
+        sentences.put(
+                BadDefinitionReason.MISSING_DEFAULT_COMMAND,
+                "a default command is needed when the built-in commands are off");
+        sentences.put(
+                BadDefinitionReason.DEFAULT_NOT_OFFERED,
+                "the default of input x is not one of its choices");
         assertEquals(Set.of(BadDefinitionReason.values()), sentences.keySet());
 
         for (Map.Entry<BadDefinitionReason, String> entry : sentences.entrySet()) {
@@ -67,6 +76,19 @@ class DiwanConsoleBadDefinitionExceptionTest {
             assertEquals(entry.getKey(), error.reason());
             assertEquals(PREFIX + entry.getValue(), error.getMessage());
         }
+    }
+
+    @Test
+    void missingDefaultCommandTakesTheEmptyName() {
+        DiwanConsoleBadDefinitionException error =
+                new DiwanConsoleBadDefinitionException(
+                        "", BadDefinitionReason.MISSING_DEFAULT_COMMAND);
+
+        assertEquals("", error.name());
+        assertEquals("{name=, reason=MISSING_DEFAULT_COMMAND}", error.context().toString());
+        assertEquals(
+                PREFIX + "a default command is needed when the built-in commands are off",
+                error.getMessage());
     }
 
     @Test

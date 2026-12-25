@@ -65,7 +65,7 @@ class CommandRunnerTest {
             return 0;
         });
 
-        assertEquals(0, CommandRunner.run(command, new ArrayList<>()));
+        assertEquals(0, TestRuns.run(command, new ArrayList<>()));
         assertEquals(1, calls.get());
     }
 
@@ -82,7 +82,7 @@ class CommandRunnerTest {
             return 0;
         });
 
-        CommandRunner.run(command, Arrays.asList(
+        TestRuns.run(command, Arrays.asList(
                 "0", "-f", "--tag=a", "--tag", "b", "--owner", "ann", "--color=dark-blue"));
 
         assertEquals(1, calls.get());
@@ -99,7 +99,7 @@ class CommandRunnerTest {
             return 0;
         });
 
-        CommandRunner.run(command, Arrays.asList("--owner=ann", "7", "--force"));
+        TestRuns.run(command, Arrays.asList("--owner=ann", "7", "--force"));
 
         assertEquals(1, calls.get());
     }
@@ -110,7 +110,7 @@ class CommandRunnerTest {
 
         DiwanConsoleWrongInputException error = assertThrows(
                 DiwanConsoleWrongInputException.class,
-                () -> CommandRunner.run(needsId(calls), Arrays.asList("abc")));
+                () -> TestRuns.run(needsId(calls), Arrays.asList("abc")));
 
         assertWrongInput(error, WrongInputReason.BAD_VALUE, Arrays.asList("id"), 1);
         assertEquals("java.lang.NumberFormatException", error.causeType());
@@ -123,7 +123,7 @@ class CommandRunnerTest {
 
         DiwanConsoleWrongInputException error = assertThrows(
                 DiwanConsoleWrongInputException.class,
-                () -> CommandRunner.run(needsId(calls), Arrays.asList("7", "--nope")));
+                () -> TestRuns.run(needsId(calls), Arrays.asList("7", "--nope")));
 
         assertWrongInput(error, WrongInputReason.UNKNOWN_OPTION, Arrays.asList(), 2);
         assertEquals(0, calls.get());
@@ -135,7 +135,7 @@ class CommandRunnerTest {
 
         DiwanConsoleWrongInputException error = assertThrows(
                 DiwanConsoleWrongInputException.class,
-                () -> CommandRunner.run(needsId(calls), new ArrayList<>()));
+                () -> TestRuns.run(needsId(calls), new ArrayList<>()));
 
         assertWrongInput(error, WrongInputReason.MISSING, Arrays.asList("id"), 0);
         assertEquals(0, calls.get());
@@ -155,7 +155,7 @@ class CommandRunnerTest {
     void aStatusOutsideZeroTo255CountsAsOne(int returned, int expected) throws Exception {
         Command command = Command.of(CommandSpec.of("report"), run -> returned);
 
-        assertEquals(expected, CommandRunner.run(command, new ArrayList<>()));
+        assertEquals(expected, TestRuns.run(command, new ArrayList<>()));
     }
 
     @Test
@@ -169,7 +169,7 @@ class CommandRunnerTest {
 
         DiwanConsoleCommandFailedException error = assertThrows(
                 DiwanConsoleCommandFailedException.class,
-                () -> CommandRunner.run(command, new ArrayList<>()));
+                () -> TestRuns.run(command, new ArrayList<>()));
 
         assertEquals(DiwanConsoleErrorCode.COMMAND_FAILED, error.errorCode());
         assertEquals("report", error.command());
@@ -185,7 +185,7 @@ class CommandRunnerTest {
 
         DiwanConsoleCommandFailedException error = assertThrows(
                 DiwanConsoleCommandFailedException.class,
-                () -> CommandRunner.run(command, new ArrayList<>()));
+                () -> TestRuns.run(command, new ArrayList<>()));
 
         assertEquals(DiwanConsoleErrorCode.COMMAND_FAILED, error.errorCode());
         assertEquals("diwan.console.COMMAND_FAILED: No users found", error.getMessage());
@@ -206,7 +206,7 @@ class CommandRunnerTest {
             return 3;
         });
 
-        assertEquals(3, CommandRunner.run(command, typed));
+        assertEquals(3, TestRuns.run(command, typed));
         assertTrue(typed.isEmpty());
     }
 
@@ -224,7 +224,7 @@ class CommandRunnerTest {
             return 0;
         });
 
-        int status = CommandRunner.run(command, typed);
+        int status = TestRuns.run(command, typed);
 
         assertEquals(0, status);
         assertEquals(Arrays.asList("x", "--nope"), typed);
@@ -242,7 +242,7 @@ class CommandRunnerTest {
 
         DiwanConsoleWrongInputException error = assertThrows(
                 DiwanConsoleWrongInputException.class,
-                () -> CommandRunner.run(command, Arrays.asList(word)));
+                () -> TestRuns.run(command, Arrays.asList(word)));
 
         assertWrongInput(error, WrongInputReason.BAD_VALUE, Arrays.asList("days"), 1);
         assertEquals(0, calls.get());
@@ -256,7 +256,7 @@ class CommandRunnerTest {
         });
 
         IOException thrown = assertThrows(
-                IOException.class, () -> CommandRunner.run(command, new ArrayList<>()));
+                IOException.class, () -> TestRuns.run(command, new ArrayList<>()));
 
         assertSame(failure, thrown);
     }
@@ -269,7 +269,7 @@ class CommandRunnerTest {
         });
 
         AssertionError thrown = assertThrows(
-                AssertionError.class, () -> CommandRunner.run(command, new ArrayList<>()));
+                AssertionError.class, () -> TestRuns.run(command, new ArrayList<>()));
 
         assertSame(failure, thrown);
     }
@@ -284,7 +284,7 @@ class CommandRunnerTest {
                 CommandSpec.of("report").input(Argument.required("id", type)), run -> 0);
 
         AssertionError thrown = assertThrows(
-                AssertionError.class, () -> CommandRunner.run(command, Arrays.asList("x")));
+                AssertionError.class, () -> TestRuns.run(command, Arrays.asList("x")));
 
         assertSame(failure, thrown);
     }
@@ -300,7 +300,7 @@ class CommandRunnerTest {
         try {
             DiwanConsoleWrongInputException error = assertThrows(
                     DiwanConsoleWrongInputException.class,
-                    () -> CommandRunner.run(command, Arrays.asList("x")));
+                    () -> TestRuns.run(command, Arrays.asList("x")));
 
             assertWrongInput(error, WrongInputReason.BAD_VALUE, Arrays.asList("id"), 1);
             assertEquals("java.lang.InterruptedException", error.causeType());
@@ -321,11 +321,14 @@ class CommandRunnerTest {
                 run -> calls.incrementAndGet());
 
         assertThrows(
-                NullPointerException.class, () -> CommandRunner.run(null, new ArrayList<>()));
-        assertThrows(NullPointerException.class, () -> CommandRunner.run(command, null));
+                NullPointerException.class, () -> TestRuns.run(null, new ArrayList<>()));
+        assertThrows(NullPointerException.class, () -> TestRuns.run(command, null));
         assertThrows(
                 NullPointerException.class,
-                () -> CommandRunner.run(command, Arrays.asList("x", null)));
+                () -> TestRuns.run(command, Arrays.asList("x", null)));
+        assertThrows(
+                NullPointerException.class,
+                () -> CommandRunner.run(command, Arrays.asList("1"), null));
         assertEquals(0, calls.get());
     }
 

@@ -1,6 +1,6 @@
 // --- about start ---
 // desc: Tests the wrong-input errors of TokenReader: reason, inputs and position, which error
-//   wins, failing value types and that no typed word is kept.
+//   wins, words near the level words, failing value types and that no typed word is kept.
 // outline: TokenReaderErrorTest, FailingType, assertWrong, assertHoldsNoSecret
 // --- about end ---
 package org.aristonis.diwan.console.internal.token;
@@ -111,6 +111,43 @@ class TokenReaderErrorTest {
         assertPlain(WrongInputReason.JOINED_SHORT_OPTIONS, 1, "-y=5");
         assertPlain(WrongInputReason.JOINED_SHORT_OPTIONS, 1, "-ab");
         assertPlain(WrongInputReason.JOINED_SHORT_OPTIONS, 1, "-\uD83D\uDE00");
+    }
+
+    @Test
+    void aSkippedLevelWordStillCountsInThePosition() {
+        assertPlain(WrongInputReason.UNKNOWN_OPTION, 2, "-q", "--nope");
+        assertPlain(WrongInputReason.JOINED_SHORT_OPTIONS, 3, "-vv", "--verbose", "-dx");
+        assertPlain(WrongInputReason.TOO_MANY_ARGUMENTS, 3, "a", "-vvv", "b");
+        assertWrong(WrongInputReason.BAD_VALUE, "days", 2, "-v", "--days=abc");
+        assertWrong(WrongInputReason.MISSING, "target", 0, "-v", "--quiet");
+    }
+
+    @Test
+    void aWordThatOnlyLooksLikeALevelWordStaysWrong() {
+        assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "--verbose=2");
+        assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "--quiet=1");
+        assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "--vv");
+        assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "--silent");
+        assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "-n");
+        assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "-Q");
+        assertPlain(WrongInputReason.JOINED_SHORT_OPTIONS, 1, "-q\n");
+        assertPlain(WrongInputReason.JOINED_SHORT_OPTIONS, 1, "-qv");
+        assertPlain(WrongInputReason.JOINED_SHORT_OPTIONS, 1, "-vvvv");
+    }
+
+    @Test
+    void theHelpAndVersionWordsAreUnknownOptions() {
+        assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "--help");
+        assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "-h");
+        assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "--version");
+        assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "-V");
+    }
+
+    @Test
+    void aLevelWordIsNeverTheValueOfAnOption() {
+        assertWrong(WrongInputReason.VALUE_NEEDS_EQUALS, "days", 2, "--days", "-q");
+        assertWrong(WrongInputReason.VALUE_NEEDS_EQUALS, "note", 2, "--note", "-vv");
+        assertWrong(WrongInputReason.VALUE_MISSING, "note", 1, "--note", "--verbose");
     }
 
     @Test

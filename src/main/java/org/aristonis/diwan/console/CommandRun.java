@@ -1,15 +1,20 @@
 // --- about start ---
-// desc: One run of a command: the input values, the typed words and the way to stop.
-// outline: CommandRun (get, tokens, fail, toString)
+// desc: One run of a command: values, typed words, writers, level, calls and the way to stop.
+// outline: CommandRun (get, tokens, output, errors, shows, call, callSilently, fail, toString)
 // --- about end ---
 package org.aristonis.diwan.console;
 
+import java.io.PrintWriter;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import org.aristonis.diwan.console.exception.BadDefinitionReason;
 import org.aristonis.diwan.console.exception.DiwanConsoleBadDefinitionException;
 import org.aristonis.diwan.console.exception.DiwanConsoleCommandFailedException;
 import org.aristonis.diwan.console.input.Input;
+import org.aristonis.diwan.console.internal.run.RunContext;
 import org.aristonis.diwan.console.internal.token.InputValues;
 
 /**
@@ -22,11 +27,13 @@ public final class CommandRun {
     private final String command;
     private final List<String> tokens;
     private final InputValues values;
+    private final RunContext context;
 
-    CommandRun(String command, List<String> tokens, InputValues values) {
+    CommandRun(String command, List<String> tokens, InputValues values, RunContext context) {
         this.command = command;
         this.tokens = tokens;
         this.values = values;
+        this.context = context;
     }
 
     /**
@@ -60,6 +67,96 @@ public final class CommandRun {
      */
     public List<String> tokens() {
         return tokens;
+    }
+
+    /**
+     * Returns the writer for the result of the command.
+     *
+     * <p>Never close it, and never write to {@code System.out} instead: the text would miss the
+     * writer that the caller of the command reads. Text can wait in the caller's writer until it
+     * is flushed, so a long-running command calls {@code flush()}.
+     *
+     * @return the writer of the caller, or, when the level is {@link Verbosity#QUIET}, a writer
+     *     of this run that drops the text
+     */
+    public PrintWriter output() {
+        return context.output();
+    }
+
+    /**
+     * Returns the writer for warnings and errors.
+     *
+     * <p>Never close it, and never write to {@code System.err} instead: the text would miss the
+     * writer that the caller of the command reads.
+     *
+     * @return the writer of the caller, at every level
+     */
+    public PrintWriter errors() {
+        return context.errors();
+    }
+
+    /**
+     * Tells whether this run shows what belongs to a level.
+     *
+     * @param level the lowest level at which the text is shown
+     * @return {@code true} if the level of this run is {@code level} or one that shows more
+     * @throws NullPointerException if {@code level} is {@code null}
+     */
+    public boolean shows(Verbosity level) {
+        Objects.requireNonNull(level, "level");
+        return context.level().compareTo(level) >= 0;
+    }
+
+    /**
+     * Runs another command with the two writers of the caller and the level of this run.
+     *
+     * <p>A quiet run hands on the writer of the caller and the quiet level, not its own writer
+     * that drops text. A status other than 0 is returned and not thrown. A call made from
+     * another thread is a new run of its own, not a call inside this one.
+     *
+     * <p>The name is a fixed text of the developer and never typed input, because an unknown name
+     * is written in the error. The help, version and level words are read from the arguments too,
+     * so {@code --} goes before a value that came from input.
+     *
+     * @param command the name of the command
+     * @param arguments the words after the name; the array is copied
+     * @return the exit status of that command
+     * @throws NullPointerException if {@code command}, {@code arguments} or one of its words is
+     *     {@code null}
+     * @throws org.aristonis.diwan.contracts.error.DiwanException if that command cannot be run
+     *     or fails; an {@link Error} of it passes unchanged
+     */
+    public int call(String command, String... arguments) {
+        return callWith(command, arguments, false);
+    }
+
+    /**
+     * Runs another command like {@link #call}, and drops what it writes, errors included.
+     *
+     * <p>The name is a fixed text of the developer and never typed input, because an unknown name
+     * is written in the error. The help, version and level words are read from the arguments too,
+     * so {@code --} goes before a value that came from input.
+     *
+     * @param command the name of the command
+     * @param arguments the words after the name; the array is copied
+     * @return the exit status of that command
+     * @throws NullPointerException if {@code command}, {@code arguments} or one of its words is
+     *     {@code null}
+     * @throws org.aristonis.diwan.contracts.error.DiwanException if that command cannot be run
+     *     or fails; an {@link Error} of it passes unchanged
+     */
+    public int callSilently(String command, String... arguments) {
+        return callWith(command, arguments, true);
+    }
+
+    private int callWith(String name, String[] arguments, boolean silent) {
+        Objects.requireNonNull(name, "command");
+        List<String> words =
+                new ArrayList<>(Arrays.asList(Objects.requireNonNull(arguments, "arguments")));
+        for (String word : words) {
+            Objects.requireNonNull(word, "arguments");
+        }
+        return context.call(name, Collections.unmodifiableList(words), silent);
     }
 
     /**

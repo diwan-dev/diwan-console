@@ -38,6 +38,17 @@ class ExceptionClassPerCodeTest {
                 DiwanConsoleErrorCode.BAD_DEFINITION, DiwanConsoleBadDefinitionException.class);
         CLASS_OF_CODE.put(
                 DiwanConsoleErrorCode.COMMAND_FAILED, DiwanConsoleCommandFailedException.class);
+        CLASS_OF_CODE.put(
+                DiwanConsoleErrorCode.UNKNOWN_COMMAND,
+                DiwanConsoleUnknownCommandException.class);
+        CLASS_OF_CODE.put(
+                DiwanConsoleErrorCode.CONTESTED_COMMAND,
+                DiwanConsoleContestedCommandException.class);
+        CLASS_OF_CODE.put(
+                DiwanConsoleErrorCode.CALL_TOO_DEEP, DiwanConsoleCallTooDeepException.class);
+        CLASS_OF_CODE.put(
+                DiwanConsoleErrorCode.REENTRANT_BOOTSTRAP,
+                DiwanConsoleReentrantBootstrapException.class);
     }
 
     @Test
@@ -74,7 +85,7 @@ class ExceptionClassPerCodeTest {
     }
 
     @Test
-    void thePackageHoldsOnlyTheMappedClassesAndTheTwoReasons() throws IOException {
+    void thePackageHoldsOnlyTheMappedClassesAndTheThreeReasons() throws IOException {
         Path folder =
                 MainSources.root()
                         .resolve(
@@ -94,8 +105,13 @@ class ExceptionClassPerCodeTest {
                 Set.of(
                         "BadDefinitionReason",
                         "DiwanConsoleBadDefinitionException",
+                        "DiwanConsoleCallTooDeepException",
                         "DiwanConsoleCommandFailedException",
+                        "DiwanConsoleContestedCommandException",
+                        "DiwanConsoleReentrantBootstrapException",
+                        "DiwanConsoleUnknownCommandException",
                         "DiwanConsoleWrongInputException",
+                        "UnknownCommandReason",
                         "WrongInputReason"),
                 found);
     }

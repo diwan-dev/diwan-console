@@ -17,3 +17,15 @@ The entries use the [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) sec
 - Reserved option names, so that a command cannot take a name the library keeps.
 - `CommandRun.get`, `CommandRun.tokens` and `CommandRun.fail`; a returned status outside 0 to 255 counts as 1.
 - Errors of the `diwan.console` namespace: `WRONG_INPUT`, `BAD_DEFINITION` and `COMMAND_FAILED`, under `DiwanConsoleException`; a wrong-input error never shows a typed word, a value or a default.
+- `CommandKernel` and its `builder`: runs commands by name from a command line (`handle`) or from code (`call`), lists them (`commandNames`) and follows the `ConsoleKernel` contract of diwan-contracts. `Builder.add` and `addAll` register commands, and `defaultCommand` names the one an empty command line runs (`list` when not set).
+- Start and end steps: `Builder.atBootstrap` takes a `StartStep` that runs once before the first command, and `Builder.atTerminate` takes an `EndStep` that runs when the entry code calls `terminate`. Both may throw a checked exception; a failed start step leaves the kernel failed, and a failed end step is reported without stopping the next one.
+- `Builder.onFailure` receives the exception of each failed command-line run and end step, never an `Error`; a failure with no other trace is logged under the logger `org.aristonis.diwan.console`.
+- A name or alias that two different commands claim is refused only when it is run, so one command never silently replaces another; `CONTESTED_COMMAND` names the claimants.
+- Command names and aliases that start with `console:` are kept for the library, so `Builder.build` refuses them, also with the built-ins off.
+- `CommandRun.output`, `errors` and `shows`, with the `Verbosity` levels chosen by `-q`, `--quiet`, `-v`, `--verbose`, `-vv` and `-vvv`; later versions can add levels.
+- `CommandRun.call` and `callSilently` run another command, up to 16 nested levels with no configuration key, so a command that calls itself stops with an error.
+- Built-in commands `list`, `help`, `version` and `console:check`, and the flags `--help`, `-h`, `--version` and `-V`; `Builder.withoutBuiltIns` turns them off. `console:check` counts only the commands of the application, and a later kind of finding starts as a note, so status 0 stays 0 after an upgrade.
+- Help shows a default only when its text can be typed and read back as an equal value.
+- Errors `UNKNOWN_COMMAND`, `CONTESTED_COMMAND`, `CALL_TOO_DEEP` and `REENTRANT_BOOTSTRAP`, and the `BadDefinitionReason` values `UNKNOWN_DEFAULT_COMMAND`, `MISSING_DEFAULT_COMMAND` and `DEFAULT_NOT_OFFERED`.
+- `UnknownCommandReason` tells an unknown command apart from a flag typed before the command name and from an unknown group of `list`, each with its own message.
+- The default of a `Values.choice` input must be one of its constants, so help never shows a value that cannot be typed.

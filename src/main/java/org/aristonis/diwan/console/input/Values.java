@@ -1,7 +1,7 @@
 // --- about start ---
 // desc: The value types an input can have: text, whole numbers, decimals, an enum choice and a
 //   client's own type.
-// outline: Values, text, integer, longNumber, decimal, choice, of, wordOf, Type
+// outline: Values, text, integer, longNumber, decimal, choice, of, isOffered, wordOf, Type
 // --- about end ---
 package org.aristonis.diwan.console.input;
 
@@ -144,7 +144,8 @@ public final class Values {
                     }
                     return constant;
                 },
-                new ArrayList<>(byWord.keySet()));
+                new ArrayList<>(byWord.keySet()),
+                copy);
     }
 
     /**
@@ -170,6 +171,15 @@ public final class Values {
         return new Type<T>(label, reader);
     }
 
+    // Only a type made by choice is compared. Asking a client type would run its code while the
+    // input is made.
+    static boolean isOffered(ValueType<?> type, Object value) {
+        if (!(type instanceof Type<?> made) || made.constants == null) {
+            return true;
+        }
+        return made.constants.contains(value);
+    }
+
     private static String wordOf(Enum<?> constant) {
         // name() is final, unlike toString(); ROOT keeps I from becoming a dotless i.
         return constant.name().toLowerCase(Locale.ROOT).replace('_', '-');
@@ -184,15 +194,19 @@ public final class Values {
         private final String label;
         private final ValueType.Reader<? extends T> reader;
         private final List<String> words;
+        // Null unless the type is a choice.
+        private final List<?> constants;
 
         Type(String label, ValueType.Reader<? extends T> reader) {
-            this(label, reader, new ArrayList<>());
+            this(label, reader, new ArrayList<>(), null);
         }
 
-        Type(String label, ValueType.Reader<? extends T> reader, List<String> words) {
+        Type(String label, ValueType.Reader<? extends T> reader, List<String> words,
+                List<?> constants) {
             this.label = label;
             this.reader = reader;
             this.words = Collections.unmodifiableList(words);
+            this.constants = constants;
         }
 
         @Override

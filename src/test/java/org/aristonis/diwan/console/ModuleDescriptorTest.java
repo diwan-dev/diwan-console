@@ -4,6 +4,7 @@
 package org.aristonis.diwan.console;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -24,6 +25,7 @@ class ModuleDescriptorTest {
     private static final String INTERNAL_PACKAGE = MODULE_NAME + ".internal";
     private static final String DESCRIPTOR_FILE = "module-info.class";
     private static final String JAVA_BASE_MODULE = "java.base";
+    private static final String LOGGING_MODULE = "java.logging";
     private static final String CONTRACTS_MODULE = "org.aristonis.diwan.contracts";
 
     @Test
@@ -50,14 +52,14 @@ class ModuleDescriptorTest {
     }
 
     @Test
-    void moduleRequiresOnlyJavaBaseAndContracts() throws Exception {
+    void moduleRequiresOnlyJavaBaseLoggingAndContracts() throws Exception {
         ModuleDescriptor descriptor = readOwnDescriptor();
 
         Set<String> required = descriptor.requires().stream()
                 .map(ModuleDescriptor.Requires::name)
                 .collect(Collectors.toSet());
 
-        assertEquals(Set.of(JAVA_BASE_MODULE, CONTRACTS_MODULE), required);
+        assertEquals(Set.of(JAVA_BASE_MODULE, LOGGING_MODULE, CONTRACTS_MODULE), required);
     }
 
     @Test
@@ -70,6 +72,19 @@ class ModuleDescriptorTest {
 
         assertTrue(contracts.isPresent());
         assertTrue(contracts.get().modifiers()
+                .contains(ModuleDescriptor.Requires.Modifier.TRANSITIVE));
+    }
+
+    @Test
+    void loggingRequirementIsNotTransitive() throws Exception {
+        ModuleDescriptor descriptor = readOwnDescriptor();
+
+        Optional<ModuleDescriptor.Requires> logging = descriptor.requires().stream()
+                .filter(requires -> requires.name().equals(LOGGING_MODULE))
+                .findFirst();
+
+        assertTrue(logging.isPresent());
+        assertFalse(logging.get().modifiers()
                 .contains(ModuleDescriptor.Requires.Modifier.TRANSITIVE));
     }
 

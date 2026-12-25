@@ -1,6 +1,6 @@
 // --- about start ---
 // desc: Tests the values TokenReader gives for accepted words: arguments, long and short
-//   options, the end of options, defaults, empties and lists.
+//   options, the end of options, skipped level words, defaults, empties and lists.
 // outline: TokenReaderTest, read, listOf
 // --- about end ---
 package org.aristonis.diwan.console.internal.token;
@@ -162,6 +162,29 @@ class TokenReaderTest {
 
         assertEquals(0, empty.valueOf(retries));
         assertEquals(7, typed.valueOf(retries));
+    }
+
+    @Test
+    void levelWordsAreSkippedWhereverTheyStandBeforeTwoDashes() {
+        InputValues values =
+                read("-q", "a", "--quiet", "-v", "b", "--verbose", "-vv", "-d", "-vvv");
+
+        assertEquals("a", values.valueOf(SOURCE));
+        assertEquals(List.of("b"), values.valueOf(REST));
+        assertEquals(Boolean.TRUE, values.valueOf(DRY_RUN));
+    }
+
+    @Test
+    void aLevelWordAfterTwoDashesIsAnArgument() {
+        InputValues values = read("--", "-q", "-vv", "--verbose");
+
+        assertEquals("-q", values.valueOf(SOURCE));
+        assertEquals(List.of("-vv", "--verbose"), values.valueOf(REST));
+    }
+
+    @Test
+    void aWordThatOnlyEndsLikeALevelWordIsAnArgument() {
+        assertEquals(" -v", read(" -v").valueOf(SOURCE));
     }
 
     @Test

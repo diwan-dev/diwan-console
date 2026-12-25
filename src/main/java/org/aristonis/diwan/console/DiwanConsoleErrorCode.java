@@ -34,8 +34,8 @@ public enum DiwanConsoleErrorCode implements ErrorCode {
     /**
      * A command or one of its inputs is defined wrongly.
      *
-     * <p>Kind {@link ErrorKind#USAGE}; context keys {@code name} holds the name at fault and
-     * {@code reason} what is wrong with the definition.
+     * <p>Kind {@link ErrorKind#USAGE}; context keys {@code name} holds the name at fault, or the
+     * empty text when no name is at fault, and {@code reason} what is wrong with the definition.
      */
     BAD_DEFINITION(ErrorKind.USAGE, "name", "reason"),
 
@@ -44,7 +44,40 @@ public enum DiwanConsoleErrorCode implements ErrorCode {
      *
      * <p>Kind {@link ErrorKind#DATA}; context key {@code command} holds the command name.
      */
-    COMMAND_FAILED(ErrorKind.DATA, "command");
+    COMMAND_FAILED(ErrorKind.DATA, "command"),
+
+    /**
+     * No command has the asked name.
+     *
+     * <p>Kind {@link ErrorKind#USAGE}; context keys {@code command} holds the asked name, or the
+     * empty text when it may not be written, and {@code reason} why no command was found.
+     */
+    UNKNOWN_COMMAND(ErrorKind.USAGE, "command", "reason"),
+
+    /**
+     * Two different commands claim the asked name, so neither runs under it.
+     *
+     * <p>Kind {@link ErrorKind#USAGE}; context keys {@code command} holds the contested name, or
+     * the empty text when it may not be written, and {@code claimants} a list of the main names of
+     * the commands that claim it, empty when the name may not be written.
+     */
+    CONTESTED_COMMAND(ErrorKind.USAGE, "command", "claimants"),
+
+    /**
+     * A command call is nested deeper than the kernel allows.
+     *
+     * <p>Kind {@link ErrorKind#USAGE}; context keys {@code command} holds the name of the refused
+     * command, or the empty text when it may not be written, and {@code limit} the number of
+     * levels the kernel allows.
+     */
+    CALL_TOO_DEEP(ErrorKind.USAGE, "command", "limit"),
+
+    /**
+     * A start step calls the kernel that is running it.
+     *
+     * <p>Kind {@link ErrorKind#USAGE}; no context keys.
+     */
+    REENTRANT_BOOTSTRAP(ErrorKind.USAGE);
 
     private static final String NAMESPACE = "diwan.console";
 

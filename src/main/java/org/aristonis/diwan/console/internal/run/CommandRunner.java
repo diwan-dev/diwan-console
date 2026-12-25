@@ -37,18 +37,21 @@ public final class CommandRunner {
      *
      * @param command the command to run
      * @param tokens the words typed after the command name, in order
+     * @param context the writers, the level and the way to call; neither writer is flushed
      * @return the status of the body when it is from 0 to 255, otherwise 1
-     * @throws NullPointerException if the command, the list or a word is {@code null}
+     * @throws NullPointerException if an argument or a word is {@code null}
      * @throws org.aristonis.diwan.console.exception.DiwanConsoleWrongInputException if the
      *     words do not fit the inputs of the command
      * @throws Exception if the body throws it
      */
-    public static int run(Command command, List<String> tokens) throws Exception {
+    public static int run(Command command, List<String> tokens, RunContext context)
+            throws Exception {
         Objects.requireNonNull(command, "command");
+        Objects.requireNonNull(context, "context");
         List<String> copy = copyOf(tokens);
         InputValues values = TokenReader.read(command.spec(), copy);
         CommandBody body = CommandAccess.bodyOf(command);
-        CommandRun run = CommandAccess.newRun(command.spec().name(), copy, values);
+        CommandRun run = CommandAccess.newRun(command.spec().name(), copy, values, context);
         return statusOf(body.run(run));
     }
 

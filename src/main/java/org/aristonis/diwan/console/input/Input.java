@@ -166,9 +166,13 @@ public abstract class Input<T> {
         }
     }
 
-    static void requireDefault(String name, Object defaultValue) {
+    static void requireDefault(String name, ValueType<?> type, Object defaultValue) {
         if (defaultValue == null) {
             throw new DiwanConsoleBadDefinitionException(name, BadDefinitionReason.NULL_DEFAULT);
+        }
+        if (!Values.isOffered(type, defaultValue)) {
+            throw new DiwanConsoleBadDefinitionException(
+                    name, BadDefinitionReason.DEFAULT_NOT_OFFERED);
         }
     }
 }

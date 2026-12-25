@@ -1,5 +1,5 @@
 // --- about start ---
-// desc: Error for a command or input that is defined wrongly (code BAD_DEFINITION).
+// desc: Error for a command, input or kernel that is defined wrongly (code BAD_DEFINITION).
 // outline: DiwanConsoleBadDefinitionException (name, reason)
 // --- about end ---
 package org.aristonis.diwan.console.exception;
@@ -11,7 +11,7 @@ import org.aristonis.diwan.console.DiwanConsoleErrorCode;
 import org.aristonis.diwan.console.DiwanConsoleException;
 
 /**
- * A command or one of its inputs is defined wrongly.
+ * A command, one of its inputs or a kernel is defined wrongly.
  *
  * <p>Carries {@link DiwanConsoleErrorCode#BAD_DEFINITION}; the context keys {@code name} and
  * {@code reason} hold what the readers return. The name may be shown, because the developer
@@ -27,7 +27,8 @@ public final class DiwanConsoleBadDefinitionException extends DiwanConsoleExcept
     /**
      * Creates the error for one wrong definition.
      *
-     * @param name the name at fault, as the developer wrote it
+     * @param name the name at fault, as the developer wrote it; the empty text for
+     *     {@link BadDefinitionReason#MISSING_DEFAULT_COMMAND}, which has no name at fault
      * @param reason what is wrong
      * @throws NullPointerException if an argument is {@code null}
      */
@@ -41,7 +42,7 @@ public final class DiwanConsoleBadDefinitionException extends DiwanConsoleExcept
     /**
      * Returns the name at fault.
      *
-     * @return the name, as the developer wrote it
+     * @return the name, as the developer wrote it; empty when no name is at fault
      */
     public String name() {
         return (String) context().get(NAME);
@@ -74,6 +75,12 @@ public final class DiwanConsoleBadDefinitionException extends DiwanConsoleExcept
             case RESERVED_NAME -> "name " + name + " is reserved";
             case RESERVED_SHORT_NAME -> "the short name of option " + name + " is reserved";
             case UNKNOWN_INPUT -> "input " + name + " is not declared by the command";
+            case UNKNOWN_DEFAULT_COMMAND ->
+                    "default command " + name + " is not a name of any command";
+            case MISSING_DEFAULT_COMMAND ->
+                    "a default command is needed when the built-in commands are off";
+            case DEFAULT_NOT_OFFERED ->
+                    "the default of input " + name + " is not one of its choices";
         };
     }
 
