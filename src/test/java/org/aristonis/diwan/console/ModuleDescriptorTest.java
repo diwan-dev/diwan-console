@@ -4,7 +4,6 @@
 package org.aristonis.diwan.console;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -20,7 +19,9 @@ import org.junit.jupiter.api.Test;
 class ModuleDescriptorTest {
 
     private static final String MODULE_NAME = "org.aristonis.diwan.console";
-    private static final String INTERNAL_PACKAGE = "org.aristonis.diwan.console.internal";
+    private static final String INPUT_PACKAGE = MODULE_NAME + ".input";
+    private static final String EXCEPTION_PACKAGE = MODULE_NAME + ".exception";
+    private static final String INTERNAL_PACKAGE = MODULE_NAME + ".internal";
     private static final String DESCRIPTOR_FILE = "module-info.class";
     private static final String JAVA_BASE_MODULE = "java.base";
     private static final String CONTRACTS_MODULE = "org.aristonis.diwan.contracts";
@@ -35,7 +36,7 @@ class ModuleDescriptorTest {
     }
 
     @Test
-    void moduleExportsNoPackageUntilItHoldsAType() throws Exception {
+    void moduleExportsOnlyTheThreePublicPackagesUnqualified() throws Exception {
         ModuleDescriptor descriptor = readOwnDescriptor();
 
         Set<ModuleDescriptor.Exports> exports = descriptor.exports();
@@ -43,8 +44,8 @@ class ModuleDescriptorTest {
                 .map(ModuleDescriptor.Exports::source)
                 .collect(Collectors.toSet());
 
-        assertEquals(Set.of(), exported);
-        assertFalse(exported.contains(INTERNAL_PACKAGE));
+        assertEquals(Set.of(MODULE_NAME, INPUT_PACKAGE, EXCEPTION_PACKAGE), exported);
+        assertTrue(exported.stream().noneMatch(name -> name.startsWith(INTERNAL_PACKAGE)));
         assertTrue(exports.stream().noneMatch(ModuleDescriptor.Exports::isQualified));
     }
 
@@ -72,8 +73,8 @@ class ModuleDescriptorTest {
                 .contains(ModuleDescriptor.Requires.Modifier.TRANSITIVE));
     }
 
-    // The module has no type to anchor on yet, so the class loader lists every module descriptor
-    // on the path and the one named like this module is picked.
+    // Read from the compiled descriptor and not from Class.getModule(), which gives the unnamed
+    // module when tests run on the class path.
     private static ModuleDescriptor readOwnDescriptor() throws IOException {
         ClassLoader loader = ModuleDescriptorTest.class.getClassLoader();
         Enumeration<URL> found = loader.getResources(DESCRIPTOR_FILE);

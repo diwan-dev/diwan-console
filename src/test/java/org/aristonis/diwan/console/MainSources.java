@@ -1,6 +1,6 @@
 // --- about start ---
 // desc: Test helper that lists the main source files and reads their package and import lines.
-// outline: root, javaFiles, declaredPackage
+// outline: MainSources, root, javaFiles, declaredPackage
 // --- about end ---
 package org.aristonis.diwan.console;
 
@@ -12,9 +12,9 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Gives the layout tests one shared view of the main source tree, so no test walks it on its own.
+ * Gives the tests one shared way to find and read the main source tree.
  */
-final class MainSources {
+public final class MainSources {
 
     private static final String SOURCES_PROPERTY = "diwan.console.mainSources";
     private static final String PACKAGE_PREFIX = "package ";
@@ -29,7 +29,7 @@ final class MainSources {
      * @return the folder that holds the main Java sources
      * @throws IllegalStateException when the build did not set the source folder property
      */
-    static Path root() {
+    public static Path root() {
         String value = System.getProperty(SOURCES_PROPERTY);
         if (value == null || value.isBlank()) {
             throw new IllegalStateException(

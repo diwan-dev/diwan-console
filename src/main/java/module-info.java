@@ -1,15 +1,17 @@
 // --- about start ---
-// desc: Module descriptor: requires diwan-contracts transitively. It exports no package until the
-//   first type exists.
+// desc: Module descriptor: exports the console, input and exception packages and requires
+//   diwan-contracts transitively.
 // --- about end ---
 /**
- * Diwan Console runs commands by name, from the command line or from code.
+ * Diwan Console defines commands and reads their input.
  *
- * <p>The module has no type yet, so it exports no package. The root package
- * {@code org.aristonis.diwan.console} and the package
- * {@code org.aristonis.diwan.console.exception} are exported once each holds its first type.
- * The package {@code org.aristonis.diwan.console.internal} is never exported.
+ * <p>The packages {@code org.aristonis.diwan.console},
+ * {@code org.aristonis.diwan.console.input} and {@code org.aristonis.diwan.console.exception} are
+ * exported. The packages under {@code org.aristonis.diwan.console.internal} are never exported.
  */
 module org.aristonis.diwan.console {
     requires transitive org.aristonis.diwan.contracts;
+    exports org.aristonis.diwan.console;
+    exports org.aristonis.diwan.console.input;
+    exports org.aristonis.diwan.console.exception;
 }

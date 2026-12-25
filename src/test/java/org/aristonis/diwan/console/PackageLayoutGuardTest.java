@@ -1,6 +1,8 @@
 // --- about start ---
-// desc: Tests that the console packages depend on each other one way only and form no cycle.
-// outline: packageOf, importsOf, stripComments, literalEnd, graphOf, forbiddenEdges, findCycle
+// desc: Tests the package layout of diwan-console: known packages, allowed edges and no cycle
+//   apart from the root.
+// outline: stripComments, literalEnd, importsOf, packageOf, graphOf, forbiddenEdges, withoutRoot,
+//   findCycle
 // --- about end ---
 package org.aristonis.diwan.console;
 
@@ -29,28 +31,42 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * Guards the one-way layering of the main console packages: {@code exception} and
- * {@code internal} may use the root, and nothing else may point at another package.
+ * Guards the layering of the main console packages. The root may use {@code input},
+ * {@code exception}, {@code internal.text}, {@code internal.token} and {@code internal.run};
+ * {@code input} may use {@code exception} and {@code internal.text}; {@code internal.token} may
+ * use the root, {@code input} and {@code exception}; {@code internal.run} may use the root and
+ * {@code internal.token}; {@code exception} may use the root; {@code internal} and
+ * {@code internal.text} may use no other console package.
+ *
+ * <p>The cycle check leaves the root out. The root holds the main types, the error code and the
+ * base exception, so edges lead from the root to the other packages and from them back to the
+ * root.
  *
  * <p>The graph is built from {@code import} statements only. A fully qualified {@code {@link}}
- * in a Javadoc, as in the root {@code package-info} and {@code module-info}, is documentation
- * and never an edge, so comments are removed before imports are read. Static and star imports
- * count as edges.
+ * in a Javadoc, as in the root {@code package-info}, is documentation and never an edge, so
+ * comments are removed before imports are read. Static and star imports count as edges.
  */
 class PackageLayoutGuardTest {
 
     private static final String ROOT_PACKAGE = "org.aristonis.diwan.console";
     private static final String INTERNAL_PACKAGE = ROOT_PACKAGE + ".internal";
     private static final String EXCEPTION_PACKAGE = ROOT_PACKAGE + ".exception";
+    private static final String INPUT_PACKAGE = ROOT_PACKAGE + ".input";
+    private static final String TEXT_PACKAGE = INTERNAL_PACKAGE + ".text";
+    private static final String TOKEN_PACKAGE = INTERNAL_PACKAGE + ".token";
+    private static final String RUN_PACKAGE = INTERNAL_PACKAGE + ".run";
     private static final String OWN_PREFIX = ROOT_PACKAGE + ".";
     private static final String STAR_SUFFIX = ".*";
     private static final String PACKAGE_INFO_FILE = "package-info.java";
-    private static final Set<String> KNOWN_PACKAGES =
-            Set.of(ROOT_PACKAGE, INTERNAL_PACKAGE, EXCEPTION_PACKAGE);
+    private static final Set<String> KNOWN_PACKAGES = Set.of(ROOT_PACKAGE, INPUT_PACKAGE,
+            EXCEPTION_PACKAGE, INTERNAL_PACKAGE, TEXT_PACKAGE, TOKEN_PACKAGE, RUN_PACKAGE);
     private static final Map<String, Set<String>> ALLOWED_EDGES = Map.of(
-            EXCEPTION_PACKAGE, Set.of(ROOT_PACKAGE),
-            INTERNAL_PACKAGE, Set.of(ROOT_PACKAGE),
-            ROOT_PACKAGE, Set.of());
+            ROOT_PACKAGE, Set.of(INPUT_PACKAGE, EXCEPTION_PACKAGE, TEXT_PACKAGE, TOKEN_PACKAGE,
+                    RUN_PACKAGE),
+            INPUT_PACKAGE, Set.of(EXCEPTION_PACKAGE, TEXT_PACKAGE),
+            TOKEN_PACKAGE, Set.of(ROOT_PACKAGE, INPUT_PACKAGE, EXCEPTION_PACKAGE),
+            RUN_PACKAGE, Set.of(ROOT_PACKAGE, TOKEN_PACKAGE),
+            EXCEPTION_PACKAGE, Set.of(ROOT_PACKAGE));
     private static final Pattern IMPORT_PATTERN =
             Pattern.compile("(?m)^[ \\t]*import\\s+(?:static\\s+)?([\\w.]+(?:\\.\\*)?)\\s*;");
 
@@ -200,6 +216,19 @@ class PackageLayoutGuardTest {
         return forbidden;
     }
 
+    /** Returns the graph without the root and without the edges that lead to it. */
+    private static Map<String, Set<String>> withoutRoot(Map<String, Set<String>> graph) {
+        Map<String, Set<String>> rest = new TreeMap<>();
+        for (Map.Entry<String, Set<String>> entry : graph.entrySet()) {
+            if (!entry.getKey().equals(ROOT_PACKAGE)) {
+                Set<String> targets = new TreeSet<>(entry.getValue());
+                targets.remove(ROOT_PACKAGE);
+                rest.put(entry.getKey(), targets);
+            }
+        }
+        return rest;
+    }
+
     /** Finds a cycle with an iterative depth-first search, or returns an empty list. */
     private static List<String> findCycle(Map<String, Set<String>> graph) {
         Set<String> finished = new HashSet<>();
@@ -254,13 +283,13 @@ class PackageLayoutGuardTest {
     }
 
     @Test
-    void everyConsoleImportMapsToOneOfTheThreePackages() throws IOException {
+    void everyConsoleImportMapsToAKnownPackage() throws IOException {
         Scan scan = scanMainSources();
 
         assertEquals(List.of(), unknownPackages(scan.graph()),
-                "an import or declaration names a package outside the three known ones");
+                "an import or declaration names a package outside the known ones");
         assertTrue(KNOWN_PACKAGES.containsAll(scan.filesByPackage().keySet()),
-                "a file declares a package outside the three known ones");
+                "a file declares a package outside the known ones");
     }
 
     @Test
@@ -275,30 +304,42 @@ class PackageLayoutGuardTest {
     }
 
     @Test
-    void realPackagesFormNoCycle() throws IOException {
+    void realPackagesFormNoCycleOnceTheRootIsLeftOut() throws IOException {
         Scan scan = scanMainSources();
 
-        assertEquals(List.of(), findCycle(scan.graph()));
+        assertEquals(List.of(), findCycle(withoutRoot(scan.graph())));
     }
 
     @Test
-    void cleanGraphPassesBothChecks() {
-        Map<String, Set<String>> clean = graph(
-                EXCEPTION_PACKAGE + ">" + ROOT_PACKAGE, INTERNAL_PACKAGE + ">" + ROOT_PACKAGE);
+    void everyAllowedEdgePassesAndCyclesOnlyThroughTheRoot() {
+        Map<String, Set<String>> allowed = graph(
+                ROOT_PACKAGE + ">" + INPUT_PACKAGE,
+                ROOT_PACKAGE + ">" + EXCEPTION_PACKAGE,
+                ROOT_PACKAGE + ">" + TEXT_PACKAGE,
+                ROOT_PACKAGE + ">" + TOKEN_PACKAGE,
+                ROOT_PACKAGE + ">" + RUN_PACKAGE,
+                INPUT_PACKAGE + ">" + EXCEPTION_PACKAGE,
+                INPUT_PACKAGE + ">" + TEXT_PACKAGE,
+                TOKEN_PACKAGE + ">" + ROOT_PACKAGE,
+                TOKEN_PACKAGE + ">" + INPUT_PACKAGE,
+                TOKEN_PACKAGE + ">" + EXCEPTION_PACKAGE,
+                RUN_PACKAGE + ">" + ROOT_PACKAGE,
+                RUN_PACKAGE + ">" + TOKEN_PACKAGE,
+                EXCEPTION_PACKAGE + ">" + ROOT_PACKAGE);
 
-        assertEquals(List.of(), forbiddenEdges(clean));
-        assertEquals(List.of(), findCycle(clean));
+        assertEquals(List.of(), forbiddenEdges(allowed));
+        assertFalse(findCycle(allowed).isEmpty());
+        assertEquals(List.of(), findCycle(withoutRoot(allowed)));
     }
 
     @Test
-    void backEdgeBetweenInternalAndExceptionIsForbiddenAndFormsACycle() {
+    void backEdgeFromExceptionToInputIsForbiddenAndFormsACycle() {
         Map<String, Set<String>> back = graph(
-                EXCEPTION_PACKAGE + ">" + INTERNAL_PACKAGE,
-                INTERNAL_PACKAGE + ">" + EXCEPTION_PACKAGE);
+                INPUT_PACKAGE + ">" + EXCEPTION_PACKAGE,
+                EXCEPTION_PACKAGE + ">" + INPUT_PACKAGE);
 
-        assertEquals(List.of(EXCEPTION_PACKAGE + " -> " + INTERNAL_PACKAGE,
-                INTERNAL_PACKAGE + " -> " + EXCEPTION_PACKAGE), forbiddenEdges(back));
-        assertFalse(findCycle(back).isEmpty());
+        assertEquals(List.of(EXCEPTION_PACKAGE + " -> " + INPUT_PACKAGE), forbiddenEdges(back));
+        assertFalse(findCycle(withoutRoot(back)).isEmpty());
     }
 
     @Test
@@ -316,10 +357,24 @@ class PackageLayoutGuardTest {
     }
 
     @Test
-    void exceptionToInternalEdgeIsForbidden() {
-        Map<String, Set<String>> edge = graph(EXCEPTION_PACKAGE + ">" + INTERNAL_PACKAGE);
+    void exceptionToInputEdgeIsForbidden() {
+        Map<String, Set<String>> edge = graph(EXCEPTION_PACKAGE + ">" + INPUT_PACKAGE);
 
-        assertEquals(List.of(EXCEPTION_PACKAGE + " -> " + INTERNAL_PACKAGE), forbiddenEdges(edge));
+        assertEquals(List.of(EXCEPTION_PACKAGE + " -> " + INPUT_PACKAGE), forbiddenEdges(edge));
+    }
+
+    @Test
+    void exceptionToInternalTextEdgeIsForbidden() {
+        Map<String, Set<String>> edge = graph(EXCEPTION_PACKAGE + ">" + TEXT_PACKAGE);
+
+        assertEquals(List.of(EXCEPTION_PACKAGE + " -> " + TEXT_PACKAGE), forbiddenEdges(edge));
+    }
+
+    @Test
+    void inputToInternalTokenEdgeIsForbidden() {
+        Map<String, Set<String>> edge = graph(INPUT_PACKAGE + ">" + TOKEN_PACKAGE);
+
+        assertEquals(List.of(INPUT_PACKAGE + " -> " + TOKEN_PACKAGE), forbiddenEdges(edge));
     }
 
     @Test
@@ -330,22 +385,27 @@ class PackageLayoutGuardTest {
     }
 
     @Test
-    void rootToExceptionEdgeIsForbidden() {
-        Map<String, Set<String>> edge = graph(ROOT_PACKAGE + ">" + EXCEPTION_PACKAGE);
-
-        assertEquals(List.of(ROOT_PACKAGE + " -> " + EXCEPTION_PACKAGE), forbiddenEdges(edge));
-    }
-
-    @Test
-    void rootToInternalEdgeIsForbidden() {
+    void rootToBareInternalEdgeIsForbidden() {
         Map<String, Set<String>> edge = graph(ROOT_PACKAGE + ">" + INTERNAL_PACKAGE);
 
         assertEquals(List.of(ROOT_PACKAGE + " -> " + INTERNAL_PACKAGE), forbiddenEdges(edge));
     }
 
     @Test
+    void internalTextMayUseNoOtherConsolePackage() {
+        for (String target : KNOWN_PACKAGES) {
+            if (!target.equals(TEXT_PACKAGE)) {
+                Map<String, Set<String>> edge = graph(TEXT_PACKAGE + ">" + target);
+
+                assertEquals(List.of(TEXT_PACKAGE + " -> " + target), forbiddenEdges(edge));
+            }
+        }
+    }
+
+    @Test
     void unknownSubPackageIsReported() {
-        Map<String, Set<String>> typo = graph(EXCEPTION_PACKAGE + ">" + ROOT_PACKAGE + ".excption");
+        Map<String, Set<String>> typo =
+                graph(EXCEPTION_PACKAGE + ">" + ROOT_PACKAGE + ".excption");
 
         assertEquals(List.of(ROOT_PACKAGE + ".excption"), unknownPackages(typo));
     }
@@ -386,9 +446,9 @@ class PackageLayoutGuardTest {
     @Test
     void importInsideABlockCommentIsNotAnEdge() {
         String source = "/*\nimport " + EXCEPTION_PACKAGE + ".SomeType;\n*/\n"
-                + "import " + INTERNAL_PACKAGE + ".Names;\n";
+                + "import " + TEXT_PACKAGE + ".Names;\n";
 
-        assertEquals(List.of(INTERNAL_PACKAGE + ".Names"), importsOf(source));
+        assertEquals(List.of(TEXT_PACKAGE + ".Names"), importsOf(source));
     }
 
     @Test
@@ -411,7 +471,7 @@ class PackageLayoutGuardTest {
     void crlfLineEndingsDoNotHideOrMergeImports() {
         String source = "package " + INTERNAL_PACKAGE + ";\r\n\r\n"
                 + "import " + EXCEPTION_PACKAGE + ".SomeType;\r\n"
-                + "// import " + INTERNAL_PACKAGE + ".Names;\r\n"
+                + "// import " + TEXT_PACKAGE + ".Names;\r\n"
                 + "import " + ROOT_PACKAGE + ".DiwanConsoleException;\r\n";
 
         assertEquals(List.of(EXCEPTION_PACKAGE + ".SomeType",

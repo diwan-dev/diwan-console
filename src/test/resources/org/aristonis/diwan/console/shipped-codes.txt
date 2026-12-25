@@ -1,0 +1,5 @@
+# Every code shipped in a release. A shipped code never changes or goes away.
+# Add new codes at the end.
+diwan.console.WRONG_INPUT USAGE command,inputs,reason,position,causeType
+diwan.console.BAD_DEFINITION USAGE name,reason
+diwan.console.COMMAND_FAILED DATA command

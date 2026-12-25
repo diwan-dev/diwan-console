@@ -1,9 +1,10 @@
 # Diwan Console
 
-Diwan Console is the command library of the Diwan family: typed commands that run from the command
-line or from code, built on the console contract of diwan-contracts.
+Diwan Console is the command library of the Diwan family: commands with typed arguments and
+options, defined as plain Java objects.
 
-Not released yet; work in progress.
+Not released yet; work in progress. Commands can be defined and their input is read; running them
+from the command line or from code comes with a later part of version 0.1.0.
 
 ## License
 

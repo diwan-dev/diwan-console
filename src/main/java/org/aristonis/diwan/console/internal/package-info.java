@@ -1,9 +1,11 @@
 // --- about start ---
-// desc: Package doc: helpers shared by the concepts of diwan-console, not exported.
+// desc: Package doc: the parent of the internal packages of diwan-console, not exported.
 // --- about end ---
 /**
- * Internal support shared by the concepts of diwan-console.
+ * Internal support shared by the concepts of diwan-console, grouped in the packages under this
+ * one.
  *
- * <p>This package is not exported and may change in any release.
+ * <p>Neither this package nor any package under it is exported, and all of them may change in any
+ * release.
  */
 package org.aristonis.diwan.console.internal;
