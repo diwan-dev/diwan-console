@@ -205,6 +205,36 @@ class CommandCheckTest {
                 "1 error, 4 notes in 3 commands."), written.toString());
     }
 
+    @Test
+    void anExampleMayLeaveOutAnArgumentThatCanBeAskedFor() {
+        Command prune = command(spec("users:prune")
+                .input(Argument.required("who", textType(text -> text, () -> { }))
+                        .description("Name")
+                        .askWhenMissing("Who?"))
+                .example("users:prune"));
+
+        assertEquals(0, check(prune));
+        assertEquals(lines("No problems in 1 command."), written.toString());
+    }
+
+    @Test
+    void anExampleThatLeavesOutAnotherRequiredArgumentIsStillAnError() {
+        Command prune = command(spec("users:prune")
+                .input(Argument.required("who", textType(text -> text, () -> { }))
+                                .description("Name")
+                                .askWhenMissing("Who?"),
+                        Argument.required("why", textType(text -> text, () -> { }))
+                                .description("Reason"))
+                .example("users:prune"));
+
+        assertEquals(1, check(prune));
+        assertTrue(written.toString().startsWith(
+                "ERROR  users:prune: example \"users:prune\" does not work: "
+                        + "a required value is missing for "), written.toString());
+        assertTrue(written.toString().contains("who"), written.toString());
+        assertTrue(written.toString().contains("why"), written.toString());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
         "users:prune bob",

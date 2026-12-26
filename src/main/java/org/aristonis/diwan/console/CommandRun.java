@@ -1,10 +1,13 @@
 // --- about start ---
-// desc: One run of a command: values, typed words, writers, level, calls and the way to stop.
-// outline: CommandRun (get, tokens, output, errors, shows, call, callSilently, fail, toString)
+// desc: One run of a command: values, typed words, writers, level, status lines, questions,
+//   calls, failing and the stop.
+// outline: CommandRun (get, tokens, output, errors, shows, styled, ask, isStopRequested,
+//   awaitStop, onStop, call, callSilently, fail, toString)
 // --- about end ---
 package org.aristonis.diwan.console;
 
 import java.io.PrintWriter;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -108,15 +111,113 @@ public final class CommandRun {
     }
 
     /**
+     * Returns the coloured status lines and the table of this run.
+     *
+     * @return the styled output over the writers of this run
+     */
+    public StyledOutput styled() {
+        return new StyledOutput(context.output(), context.errors(), context.isColorOutput(),
+                context.isColorErrors());
+    }
+
+    /**
+     * Returns the questions this command can ask.
+     *
+     * @return the questions of this run
+     */
+    public Prompt ask() {
+        return new Prompt(context.asker(command));
+    }
+
+    /**
+     * Tells whether the command is asked to stop.
+     *
+     * <p>A command that uses this method, {@link #awaitStop} or {@link #onStop} is expected to
+     * end by itself, so Ctrl+C then waits for it, up to the stop limit of the kernel. Ctrl+C
+     * waits only from the first such call on, so a command that takes part makes one before its
+     * first piece of work.
+     *
+     * @return {@code true} once a stop was requested
+     */
+    public boolean isStopRequested() {
+        context.stop().takePart();
+        return context.stop().isRequested();
+    }
+
+    /**
+     * Waits until the command is asked to stop, but not longer than the given time. It takes
+     * the place of a sleep in a command that works in rounds.
+     *
+     * <p>A command that uses this method, {@link #isStopRequested} or {@link #onStop} is
+     * expected to end by itself, so Ctrl+C then waits for it, up to the stop limit of the
+     * kernel. Ctrl+C waits only from the first such call on, so a command that takes part makes
+     * one before its first piece of work.
+     *
+     * @param timeout the longest time to wait; zero or negative does not wait
+     * @return {@code true} if a stop was requested, {@code false} if the time passed first
+     * @throws InterruptedException if this thread is or gets interrupted
+     * @throws NullPointerException if {@code timeout} is {@code null}
+     */
+    public boolean awaitStop(Duration timeout) throws InterruptedException {
+        context.stop().takePart();
+        return context.stop().await(timeout);
+    }
+
+    /**
+     * Registers code that runs when the command is asked to stop, such as closing a socket that
+     * the command waits on.
+     *
+     * <p>The code registered last runs first, and each registration runs at most once. When the
+     * stop was requested already, it runs at once on this thread. When the stop comes from a
+     * signal, it runs on another thread than the command. It may close something, set a flag or
+     * write; it must not ask, call a command or wait for the command. It is dropped when the run
+     * ends without a stop. An exception it throws does not stop the others: the kernel reports
+     * it and never prints its message.
+     *
+     * <p>Registering makes Ctrl+C wait for this command, up to the stop limit of the kernel.
+     * Ctrl+C waits only from the first call of this method, {@link #isStopRequested} or
+     * {@link #awaitStop} on, so a command that takes part makes one before its first piece of
+     * work.
+     *
+     * <p>A cleanup stays registered until the run ends. A long-running command therefore
+     * registers one cleanup once and lets it close what is current, instead of one for each job:
+     *
+     * <pre>{@code
+     * AtomicReference<Socket> current = new AtomicReference<>();
+     * run.onStop(() -> closeQuietly(current.get()));
+     * while (!run.isStopRequested()) {
+     *     try (Socket job = nextJob()) {
+     *         current.set(job);
+     *         // A stop that came before the line above did not see this job.
+     *         if (!run.isStopRequested()) {
+     *             work(job);
+     *         }
+     *     }
+     * }
+     * }</pre>
+     *
+     * @param cleanup the code
+     * @throws NullPointerException if {@code cleanup} is {@code null}
+     * @throws Error the {@code Error} of a cleanup that runs at once
+     */
+    public void onStop(Runnable cleanup) {
+        context.stop().takePart();
+        context.onStop(cleanup);
+    }
+
+    /**
      * Runs another command with the two writers of the caller and the level of this run.
      *
      * <p>A quiet run hands on the writer of the caller and the quiet level, not its own writer
      * that drops text. A status other than 0 is returned and not thrown. A call made from
      * another thread is a new run of its own, not a call inside this one.
      *
+     * <p>The called command shares the colour, the asking and the stop of this run.
+     *
      * <p>The name is a fixed text of the developer and never typed input, because an unknown name
-     * is written in the error. The help, version and level words are read from the arguments too,
-     * so {@code --} goes before a value that came from input.
+     * is written in the error. The help, version and level words, {@code -n} and
+     * {@code --no-interaction} are read from the arguments too, so {@code --} goes before a value
+     * that came from input.
      *
      * @param command the name of the command
      * @param arguments the words after the name; the array is copied
@@ -133,9 +234,13 @@ public final class CommandRun {
     /**
      * Runs another command like {@link #call}, and drops what it writes, errors included.
      *
+     * <p>The called command never asks: a question there takes its default or gets no answer.
+     * It shares the stop of this run.
+     *
      * <p>The name is a fixed text of the developer and never typed input, because an unknown name
-     * is written in the error. The help, version and level words are read from the arguments too,
-     * so {@code --} goes before a value that came from input.
+     * is written in the error. The help, version and level words, {@code -n} and
+     * {@code --no-interaction} are read from the arguments too, so {@code --} goes before a value
+     * that came from input.
      *
      * @param command the name of the command
      * @param arguments the words after the name; the array is copied

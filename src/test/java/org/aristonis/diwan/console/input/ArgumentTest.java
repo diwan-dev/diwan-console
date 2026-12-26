@@ -1,6 +1,6 @@
 // --- about start ---
-// desc: Tests Argument: the readers of each factory, copies and identity, bad definitions and
-//   toString.
+// desc: Tests Argument: the readers of each factory, copies and identity, the question of a
+//   missing argument, bad definitions and toString.
 // outline: ArgumentTest
 // --- about end ---
 package org.aristonis.diwan.console.input;
@@ -169,6 +169,71 @@ class ArgumentTest {
                 Argument.value("days", text, "zqxsecret").description("zqxsecret");
 
         assertEquals("argument days", argument.toString());
+    }
+
+    @Test
+    void anArgumentHasNoQuestionUnlessItIsGivenOne() {
+        assertEquals(Optional.empty(), Argument.required("path", text).missingQuestion());
+        assertEquals(Optional.empty(), Argument.value("path", text, "x").missingQuestion());
+    }
+
+    @Test
+    void askWhenMissingGivesACopyAndLeavesTheOriginalAsItWas() {
+        Argument<String> original = Argument.required("path", text).description("d");
+
+        Argument<String> asking = original.askWhenMissing("Which path?");
+
+        assertNotSame(original, asking);
+        assertEquals(Optional.of("Which path?"), asking.missingQuestion());
+        assertEquals(Optional.empty(), original.missingQuestion());
+        assertEquals("d", asking.description());
+        assertTrue(asking.isRequired());
+        assertEquals(original, asking);
+        assertEquals(original.hashCode(), asking.hashCode());
+    }
+
+    @Test
+    void aDescriptionAddedLaterKeepsTheQuestion() {
+        Argument<String> argument = Argument.required("path", text)
+                .askWhenMissing("Which path?")
+                .description("d");
+
+        assertEquals(Optional.of("Which path?"), argument.missingQuestion());
+        assertEquals("d", argument.description());
+    }
+
+    @Test
+    void aSecondQuestionReplacesTheFirst() {
+        Argument<String> argument = Argument.required("path", text)
+                .askWhenMissing("Which path?")
+                .askWhenMissing("Which folder?");
+
+        assertEquals(Optional.of("Which folder?"), argument.missingQuestion());
+    }
+
+    @Test
+    void refusesAQuestionOnAnArgumentThatIsNotRequired() {
+        assertDefinitionError("days", BadDefinitionReason.QUESTION_NOT_ALLOWED,
+                () -> Argument.value("days", text, "x").askWhenMissing("How many?"));
+        assertDefinitionError("note", BadDefinitionReason.QUESTION_NOT_ALLOWED,
+                () -> Argument.optional("note", text).askWhenMissing("Which note?"));
+        assertDefinitionError("files", BadDefinitionReason.QUESTION_NOT_ALLOWED,
+                () -> Argument.list("files", text).askWhenMissing("Which files?"));
+    }
+
+    @Test
+    void refusesANullQuestion() {
+        Argument<String> argument = Argument.required("path", text);
+
+        assertThrows(NullPointerException.class, () -> argument.askWhenMissing(null));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", " \t\n ", "\u2003"})
+    void refusesABlankQuestion(String blank) {
+        Argument<String> argument = Argument.required("path", text);
+
+        assertThrows(IllegalArgumentException.class, () -> argument.askWhenMissing(blank));
     }
 
     private static void assertDefinitionError(String name, BadDefinitionReason reason,

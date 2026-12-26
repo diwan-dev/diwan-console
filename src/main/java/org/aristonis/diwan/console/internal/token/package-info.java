@@ -1,5 +1,6 @@
 // --- about start ---
-// desc: Package doc: typed words and the input values made from them, not exported.
+// desc: Package doc: typed words, their conversion and the input values made from them, not
+//   exported.
 // --- about end ---
 /**
  * The typed words of a run and the input values made from them.

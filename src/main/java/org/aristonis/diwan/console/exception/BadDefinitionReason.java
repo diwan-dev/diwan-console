@@ -1,11 +1,13 @@
 // --- about start ---
-// desc: The reasons a command, input or kernel definition can be wrong (code BAD_DEFINITION).
+// desc: The reasons a command, input, question or kernel definition can be wrong (code
+//   BAD_DEFINITION).
 // outline: BadDefinitionReason
 // --- about end ---
 package org.aristonis.diwan.console.exception;
 
 /**
- * What is wrong with the definition of a command, of one of its inputs or of a kernel.
+ * What is wrong with the definition of a command, of one of its inputs, of a question or of a
+ * kernel.
  *
  * <p>More reasons can be added, so a {@code switch} over this enum needs a default branch.
  */
@@ -54,5 +56,11 @@ public enum BadDefinitionReason {
     MISSING_DEFAULT_COMMAND,
 
     /** The default of a choice input is not one of the offered constants. */
-    DEFAULT_NOT_OFFERED
+    DEFAULT_NOT_OFFERED,
+
+    /** The choices of a question do not give a usable list of labels. */
+    BAD_CHOICE_LIST,
+
+    /** An argument that is not required is given a question. */
+    QUESTION_NOT_ALLOWED
 }

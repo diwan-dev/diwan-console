@@ -32,7 +32,7 @@ public enum DiwanConsoleErrorCode implements ErrorCode {
     WRONG_INPUT(ErrorKind.USAGE, "command", "inputs", "reason", "position", "causeType"),
 
     /**
-     * A command or one of its inputs is defined wrongly.
+     * A command, one of its inputs or a question is defined wrongly.
      *
      * <p>Kind {@link ErrorKind#USAGE}; context keys {@code name} holds the name at fault, or the
      * empty text when no name is at fault, and {@code reason} what is wrong with the definition.
@@ -77,7 +77,23 @@ public enum DiwanConsoleErrorCode implements ErrorCode {
      *
      * <p>Kind {@link ErrorKind#USAGE}; no context keys.
      */
-    REENTRANT_BOOTSTRAP(ErrorKind.USAGE);
+    REENTRANT_BOOTSTRAP(ErrorKind.USAGE),
+
+    /**
+     * A command needs an answer to a question and gets none.
+     *
+     * <p>Kind {@link ErrorKind#USAGE}; context keys {@code command} holds the command name, and
+     * {@code reason} why there is no answer. No typed text is ever in the context.
+     */
+    NO_ANSWER(ErrorKind.USAGE, "command", "reason"),
+
+    /**
+     * A setting of the package is out of range, or a config file has another top key.
+     *
+     * <p>Kind {@link ErrorKind#CONFIG}; context key {@code key} holds the full config key. The
+     * value that was read is never in the context.
+     */
+    INVALID_CONFIG(ErrorKind.CONFIG, "key");
 
     private static final String NAMESPACE = "diwan.console";
 

@@ -29,6 +29,9 @@ import org.aristonis.diwan.console.exception.DiwanConsoleWrongInputException;
 import org.aristonis.diwan.console.input.Argument;
 import org.aristonis.diwan.console.input.Values;
 import org.aristonis.diwan.console.internal.ListChecks;
+import org.aristonis.diwan.console.internal.config.MapConfigSource;
+import org.aristonis.diwan.console.internal.config.Settings;
+import org.aristonis.diwan.contracts.config.ConfigValues;
 import org.junit.jupiter.api.Test;
 
 class CommandDispatcherTest {
@@ -340,7 +343,7 @@ class CommandDispatcherTest {
     }
 
     @Test
-    void theLimitIsTheOneGivenToTheDispatcher() {
+    void theLimitIsTheOneTheSettingsHoldAtTheCall() {
         CommandDispatcher dispatcher = dispatcher(new FakeScreens(), 3,
                 Collections.emptyList(), loop());
 
@@ -451,7 +454,7 @@ class CommandDispatcherTest {
         EndStep second = (words, status) -> seen.add(words);
         CommandDispatcher dispatcher = new CommandDispatcher(
                 registry(command("x", run -> 0)), "x", null, Collections.emptyList(),
-                Arrays.asList(first, second), null, LIMIT);
+                Arrays.asList(first, second), null, Settings.defaults());
         List<String> words = new ArrayList<>(Collections.singletonList("x"));
 
         handle(dispatcher, "x");
@@ -499,13 +502,21 @@ class CommandDispatcherTest {
 
     private CommandDispatcher dispatcher(Screens screens, Command... commands) {
         return new CommandDispatcher(registry(commands), CommandDispatcher.LIST_NAME, screens,
-                Collections.emptyList(), Collections.singletonList(recordEnd), null, LIMIT);
+                Collections.emptyList(), Collections.singletonList(recordEnd), null,
+                Settings.defaults());
     }
 
     private CommandDispatcher dispatcher(
             Screens screens, int limit, List<StartStep> startSteps, Command... commands) {
+        Settings settings = Settings.of(new MapConfigSource(ConfigValues.copyTree(
+                Collections.singletonMap(
+                        "console", Collections.singletonMap("max_call_depth", limit))), ""));
+        List<StartStep> steps = new ArrayList<>();
+        // Loaded by the run itself, so the dispatcher cannot have read the depth before.
+        steps.add(settings::load);
+        steps.addAll(startSteps);
         return new CommandDispatcher(registry(commands), CommandDispatcher.LIST_NAME, screens,
-                startSteps, Collections.singletonList(recordEnd), null, limit);
+                steps, Collections.singletonList(recordEnd), null, settings);
     }
 
     private static final class FakeScreens implements Screens {

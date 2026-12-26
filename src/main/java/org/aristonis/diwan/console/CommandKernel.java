@@ -1,7 +1,9 @@
 // --- about start ---
 // desc: The kernel that runs the commands of one application by name, and its builder.
-// outline: CommandKernel (builder, bootstrap, handle, call, commandNames, terminate), Builder
-//   (add, addAll, defaultCommand, withoutBuiltIns, atBootstrap, atTerminate, onFailure, build)
+// outline: CommandKernel (DEFAULT_STOP_TIMEOUT, DEFAULT_QUESTION_TRIES, builder, bootstrap,
+//   handle, call, commandNames, terminate, requestStop, maxCallDepth, stopTimeout,
+//   questionTries), Builder (add, addAll, defaultCommand, withoutBuiltIns, config, atBootstrap,
+//   atTerminate, onFailure, build)
 // --- about end ---
 package org.aristonis.diwan.console;
 
@@ -13,38 +15,41 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import org.aristonis.diwan.console.exception.BadDefinitionReason;
 import org.aristonis.diwan.console.exception.DiwanConsoleBadDefinitionException;
 import org.aristonis.diwan.console.internal.builtin.BuiltIns;
+import org.aristonis.diwan.console.internal.config.Settings;
 import org.aristonis.diwan.console.internal.kernel.CommandDispatcher;
 import org.aristonis.diwan.console.internal.kernel.CommandRegistry;
 import org.aristonis.diwan.console.internal.kernel.Screens;
+import org.aristonis.diwan.console.internal.stop.KernelStop;
+import org.aristonis.diwan.console.internal.stop.RunStop;
+import org.aristonis.diwan.console.terminal.Terminal;
+import org.aristonis.diwan.contracts.config.ConfigFile;
+import org.aristonis.diwan.contracts.config.ConfigSource;
 import org.aristonis.diwan.contracts.console.ConsoleKernel;
 
 /**
  * The console kernel of one application: it holds the commands and runs one by its name, from a
  * command line or from code, with the rules of {@link ConsoleKernel}.
  *
- * <p>Build one kernel when the application starts and keep it. The entry code hands it the words
- * of the command line, and ends the run with {@link #terminate} in a {@code finally} block. The
- * writers of this example flush at each {@code println}, so that the text of a long command shows
- * while it runs:
+ * <p>Build one kernel when the application starts and keep it. A program hands it to
+ * {@code ConsoleMain}, which runs the words of the command line at the terminal of the process,
+ * ends the run with {@link #terminate} and exits with the status:
  *
  * <pre>{@code
- * CommandKernel kernel = CommandKernel.builder("shop", "2.4.0")
- *         .add(prune, clear)
- *         .atBootstrap(() -> app.start())
- *         .build();
- * PrintWriter output = new PrintWriter(System.out, true);
- * PrintWriter errors = new PrintWriter(System.err, true);
- * int status = 1;
- * try {
- *     status = kernel.handle(words, output, errors);
- * } finally {
- *     kernel.terminate(words, status);
+ * public static void main(String[] args) {
+ *     CommandKernel kernel = CommandKernel.builder("shop", "2.4.0")
+ *             .add(prune, clear)
+ *             .atBootstrap(() -> app.start())
+ *             .build();
+ *     ConsoleMain.exit(kernel, args);
  * }
- * System.exit(status);
  * }</pre>
+ *
+ * <p>Code with its own entry calls {@code handle} and then {@link #terminate} in a
+ * {@code finally} block.
  *
  * <p>The kernel brings the commands {@code list}, {@code help}, {@code version} and
  * {@code console:check}, and reads the flags {@code --help}, {@code -h}, {@code --version} and
@@ -55,8 +60,9 @@ import org.aristonis.diwan.contracts.console.ConsoleKernel;
  * <p>Names and aliases that start with {@code console:} are kept for the library, also when the
  * built-in commands are off.
  *
- * <p>Commands may call commands, up to {@value ConsoleKernel#DEFAULT_MAX_CALL_DEPTH} levels with
- * the first one counted; a deeper call is refused.
+ * <p>Commands may call commands, up to {@link #maxCallDepth()} levels with the first one
+ * counted; a deeper call is refused. The limit is {@value ConsoleKernel#DEFAULT_MAX_CALL_DEPTH}
+ * unless {@link Builder#config(ConfigSource) configured}.
  *
  * <p>A failure is reported. One that has no other trace, such as a failed end step without a
  * receiver of causes, is logged with {@code java.util.logging} under the logger
@@ -68,10 +74,25 @@ import org.aristonis.diwan.contracts.console.ConsoleKernel;
  */
 public final class CommandKernel implements ConsoleKernel {
 
+    /**
+     * How many seconds a stop waits for a command when nothing configures
+     * {@code console.stop_timeout}: {@value}.
+     */
+    public static final int DEFAULT_STOP_TIMEOUT = 30;
+
+    /**
+     * How many answers one question takes when nothing configures
+     * {@code console.question_tries}: {@value}.
+     */
+    public static final int DEFAULT_QUESTION_TRIES = 3;
+
     private final CommandDispatcher dispatcher;
 
-    private CommandKernel(CommandDispatcher dispatcher) {
+    private final Settings settings;
+
+    private CommandKernel(CommandDispatcher dispatcher, Settings settings) {
         this.dispatcher = dispatcher;
+        this.settings = settings;
     }
 
     /**
@@ -106,12 +127,15 @@ public final class CommandKernel implements ConsoleKernel {
      * Runs the command named by the first word, or the default command when there is no word. A
      * failure gives status 1 and one line in {@code errors}, and is not thrown.
      *
+     * <p>The run is plain: it writes no colour and asks no question, also when it is made from
+     * inside a run at a terminal. A question takes its default or fails.
+     *
      * @param arguments the words of the command line, the command name first
      * @param output the writer for the result; flushed, never closed
      * @param errors the writer for the failure line, warnings and errors; may be {@code output}
      * @return the exit status from 0 to 255; 1 for any failure that the kernel reports
      * @throws NullPointerException if an argument or a word is {@code null}
-     * @throws Error the {@code Error} of a start step, a command or a writer
+     * @throws Error the {@code Error} of a start step, a command, a writer or a cleanup
      */
     @Override
     public int handle(List<String> arguments, PrintWriter output, PrintWriter errors) {
@@ -122,6 +146,9 @@ public final class CommandKernel implements ConsoleKernel {
      * Runs one command from code. No line is written for a failure, and {@link #terminate} does
      * not follow this.
      *
+     * <p>The run is plain: it writes no colour and asks no question, also when it is made from
+     * inside a run at a terminal.
+     *
      * @param command the exact name or alias of the command
      * @param arguments the words after the name
      * @param output the writer for the result; flushed, never closed
@@ -130,7 +157,7 @@ public final class CommandKernel implements ConsoleKernel {
      * @throws NullPointerException if an argument or a word is {@code null}
      * @throws org.aristonis.diwan.contracts.error.DiwanException if the start steps, the command
      *     or a flush fail, or the command cannot be run
-     * @throws Error the {@code Error} of a start step, a command or a writer
+     * @throws Error the {@code Error} of a start step, a command, a writer or a cleanup
      */
     @Override
     public int call(
@@ -164,6 +191,112 @@ public final class CommandKernel implements ConsoleKernel {
         dispatcher.terminate(arguments, status);
     }
 
+    /**
+     * Runs the command line like the form with two writers, at a terminal. This is the only form
+     * with colour and questions: every other one writes plain text and never waits for a person.
+     * The writers of the terminal are the writers of the run, and a command called with
+     * {@code run.call} shares the terminal.
+     *
+     * <p>The two writers and the two colour answers are read from the terminal once each, before
+     * the start steps. The terminal and its writers are never closed.
+     *
+     * <p>A terminal that fails never gives a default answer:
+     *
+     * <ul>
+     *   <li>what {@code output}, {@code errors}, {@code isColorOutput} or {@code isColorErrors}
+     *       throws passes out of this method unchanged: no start step runs, and
+     *       {@link #terminate} then has no run to end;
+     *   <li>when {@code isInteractive} or a read throws, or a read returns {@code null}, the
+     *       command fails with status 1 and one line in the errors;
+     *   <li>a read that reports an interruption fails the command and requests the stop of this
+     *       run only;
+     *   <li>an {@code Error} passes to the caller, after both writers are flushed.
+     * </ul>
+     *
+     * @param arguments the words of the command line, the command name first
+     * @param terminal the terminal of the run
+     * @return the exit status from 0 to 255; 1 for any failure that the kernel reports
+     * @throws NullPointerException if an argument, a word or a writer of {@code terminal} is
+     *     {@code null}; no start step ran
+     * @throws RuntimeException what {@code terminal} throws while its writers and colour are read
+     * @throws Error the {@code Error} of a start step, a command, a writer or a cleanup
+     */
+    public int handle(List<String> arguments, Terminal terminal) {
+        return dispatcher.handle(arguments, terminal);
+    }
+
+    /**
+     * Asks every run of this kernel to stop: those that run now and every later one. The request
+     * stays set, so a kernel that was stopped is not used again. Another kernel is not touched.
+     *
+     * <p>A command learns of it through {@link CommandRun#isStopRequested()},
+     * {@link CommandRun#awaitStop} or {@link CommandRun#onStop}; no thread is interrupted, and
+     * no question is asked or answered by a default after it. The cleanups of the live runs run
+     * on the calling thread, unless another thread runs them already. Any thread may call this.
+     *
+     * @throws Error the first {@code Error} of a cleanup, after the others ran
+     */
+    public void requestStop() {
+        dispatcher.requestStop();
+    }
+
+    /**
+     * Returns the limit of nested command calls, the first command counted.
+     *
+     * <p>The key {@code console.max_call_depth} is read at bootstrap. Before that, and after a
+     * bootstrap that refused a setting, this returns
+     * {@value ConsoleKernel#DEFAULT_MAX_CALL_DEPTH}. It never starts a bootstrap.
+     *
+     * @return the limit in levels, at least 1
+     */
+    @Override
+    public int maxCallDepth() {
+        return settings.maxCallDepth();
+    }
+
+    /**
+     * Returns how many seconds the end of the process waits for a command that was asked to
+     * stop.
+     *
+     * <p>The key {@code console.stop_timeout} is read at bootstrap. Before that, and after a
+     * bootstrap that refused a setting, this returns {@value #DEFAULT_STOP_TIMEOUT}.
+     *
+     * @return the seconds, at least 0, where 0 means no wait
+     */
+    public int stopTimeout() {
+        return settings.stopTimeoutSeconds();
+    }
+
+    /**
+     * Returns how many answers one question takes before it is given up.
+     *
+     * <p>The key {@code console.question_tries} is read at bootstrap. Before that, and after a
+     * bootstrap that refused a setting, this returns {@value #DEFAULT_QUESTION_TRIES}.
+     *
+     * @return the number of answers, at least 1
+     */
+    public int questionTries() {
+        return settings.questionTries();
+    }
+
+    // The four below are for ConsoleMain, which has to reach one run while it lasts.
+
+    RunStop newRunStop() {
+        return dispatcher.newRunStop();
+    }
+
+    void release(RunStop stop) {
+        dispatcher.release(stop);
+    }
+
+    int handleStoppable(List<String> arguments, Terminal terminal, RunStop stop) {
+        return dispatcher.handleStoppable(arguments, terminal, stop);
+    }
+
+    KernelStop stop() {
+        return dispatcher.stop();
+    }
+
     private static void requireText(String text, String what) {
         Objects.requireNonNull(text, what);
         if (text.chars().allMatch(Character::isWhitespace)) {
@@ -188,6 +321,8 @@ public final class CommandKernel implements ConsoleKernel {
         private String defaultCommand;
         private boolean hasBuiltIns = true;
         private Consumer<? super Throwable> receiver;
+        // Makes the settings of one kernel, so that two kernels never share what they read.
+        private Supplier<Settings> configuration = Settings::defaults;
 
         private Builder(String name, String version) {
             this.name = name;
@@ -243,12 +378,77 @@ public final class CommandKernel implements ConsoleKernel {
 
         /**
          * Turns off the built-in commands, their dash names and the help and version flags. The
-         * flags for quiet and verbose stay. The kernel then needs a {@link #defaultCommand}.
+         * flags for quiet and verbose stay, and so do {@code -n} and {@code --no-interaction}.
+         * The kernel then needs a {@link #defaultCommand}.
          *
          * @return this builder
          */
         public Builder withoutBuiltIns() {
             this.hasBuiltIns = false;
+            return this;
+        }
+
+        /**
+         * Reads the settings from a config file and the environment, in place of an earlier
+         * {@code config} call. {@code ConsoleConfigFile} is the file of this package.
+         *
+         * <p>The keys, under the top key {@code console} of the file:
+         *
+         * <ul>
+         *   <li>{@code console.max_call_depth}, levels of commands that call each other: at
+         *       least 1, default {@value ConsoleKernel#DEFAULT_MAX_CALL_DEPTH};
+         *   <li>{@code console.stop_timeout}, seconds a stop waits for a command: at least 0,
+         *       where 0 means no wait, default {@value CommandKernel#DEFAULT_STOP_TIMEOUT};
+         *   <li>{@code console.question_tries}, answers one question takes: at least 1, default
+         *       {@value CommandKernel#DEFAULT_QUESTION_TRIES}.
+         * </ul>
+         *
+         * <p>Nothing is read by this call or by {@link #build()}. The kernel reads at bootstrap,
+         * before the start steps of the application. A value out of range or of a wrong form,
+         * or a file with another top key, fails the bootstrap for good: a command-line run gives
+         * status 1 and one line that names the key and not the value, and a call from code
+         * throws. No default replaces a bad value.
+         *
+         * @param file the config file, whose top key is {@code console}
+         * @param env the source the file reads its environment names from
+         * @return this builder
+         * @throws NullPointerException if an argument is {@code null}
+         */
+        public Builder config(ConfigFile file, ConfigSource env) {
+            Objects.requireNonNull(file, "file");
+            Objects.requireNonNull(env, "env");
+            this.configuration = () -> Settings.of(file, env);
+            return this;
+        }
+
+        /**
+         * Reads the settings from the configuration of the application, in place of an earlier
+         * {@code config} call.
+         *
+         * <p>The keys:
+         *
+         * <ul>
+         *   <li>{@code console.max_call_depth}, levels of commands that call each other: at
+         *       least 1, default {@value ConsoleKernel#DEFAULT_MAX_CALL_DEPTH};
+         *   <li>{@code console.stop_timeout}, seconds a stop waits for a command: at least 0,
+         *       where 0 means no wait, default {@value CommandKernel#DEFAULT_STOP_TIMEOUT};
+         *   <li>{@code console.question_tries}, answers one question takes: at least 1, default
+         *       {@value CommandKernel#DEFAULT_QUESTION_TRIES}.
+         * </ul>
+         *
+         * <p>Nothing is read by this call or by {@link #build()}. The kernel reads at bootstrap,
+         * before the start steps of the application. A value out of range or of a wrong form
+         * fails the bootstrap for good: a command-line run gives status 1 and one line that
+         * names the key and not the value, and a call from code throws. No default replaces a
+         * bad value.
+         *
+         * @param config the source that holds the keys
+         * @return this builder
+         * @throws NullPointerException if {@code config} is {@code null}
+         */
+        public Builder config(ConfigSource config) {
+            Objects.requireNonNull(config, "config");
+            this.configuration = () -> Settings.of(config);
             return this;
         }
 
@@ -303,7 +503,8 @@ public final class CommandKernel implements ConsoleKernel {
         }
 
         /**
-         * Builds a kernel from what the builder holds now. No start step runs yet.
+         * Builds a kernel from what the builder holds now. No start step runs and no setting is
+         * read yet.
          *
          * @return the new kernel
          * @throws DiwanConsoleBadDefinitionException if a name or alias of an added command
@@ -322,14 +523,20 @@ public final class CommandKernel implements ConsoleKernel {
                 builtInNames = builtIns.commandsByName();
             }
             made[0] = CommandRegistry.of(commands, builtInNames);
-            return new CommandKernel(new CommandDispatcher(
+            Settings settings = configuration.get();
+            List<StartStep> steps = new ArrayList<>();
+            // First, so that no step of the application runs when a setting is wrong.
+            steps.add(settings::load);
+            steps.addAll(startSteps);
+            CommandDispatcher dispatcher = new CommandDispatcher(
                     made[0],
                     defaultNameIn(made[0]),
                     screens,
-                    startSteps,
+                    steps,
                     endSteps,
                     receiver,
-                    ConsoleKernel.DEFAULT_MAX_CALL_DEPTH));
+                    settings);
+            return new CommandKernel(dispatcher, settings);
         }
 
         private String defaultNameIn(CommandRegistry registry) {

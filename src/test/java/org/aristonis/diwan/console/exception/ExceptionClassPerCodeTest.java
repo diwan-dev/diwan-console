@@ -49,6 +49,10 @@ class ExceptionClassPerCodeTest {
         CLASS_OF_CODE.put(
                 DiwanConsoleErrorCode.REENTRANT_BOOTSTRAP,
                 DiwanConsoleReentrantBootstrapException.class);
+        CLASS_OF_CODE.put(
+                DiwanConsoleErrorCode.NO_ANSWER, DiwanConsoleNoAnswerException.class);
+        CLASS_OF_CODE.put(
+                DiwanConsoleErrorCode.INVALID_CONFIG, DiwanConsoleConfigException.class);
     }
 
     @Test
@@ -85,7 +89,7 @@ class ExceptionClassPerCodeTest {
     }
 
     @Test
-    void thePackageHoldsOnlyTheMappedClassesAndTheThreeReasons() throws IOException {
+    void theExceptionFolderHoldsTheMappedClassesAndFourReasons() throws IOException {
         Path folder =
                 MainSources.root()
                         .resolve(
@@ -107,10 +111,13 @@ class ExceptionClassPerCodeTest {
                         "DiwanConsoleBadDefinitionException",
                         "DiwanConsoleCallTooDeepException",
                         "DiwanConsoleCommandFailedException",
+                        "DiwanConsoleConfigException",
                         "DiwanConsoleContestedCommandException",
+                        "DiwanConsoleNoAnswerException",
                         "DiwanConsoleReentrantBootstrapException",
                         "DiwanConsoleUnknownCommandException",
                         "DiwanConsoleWrongInputException",
+                        "NoAnswerReason",
                         "UnknownCommandReason",
                         "WrongInputReason"),
                 found);

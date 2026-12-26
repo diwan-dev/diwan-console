@@ -1,6 +1,6 @@
 // --- about start ---
-// desc: Tests the flags RunFlags reads from the words of a run: help, version and the verbosity
-//   level, and which words are not flags.
+// desc: Tests the flags RunFlags reads from the words of a run: help, version, the verbosity level
+//   and no interaction, and which words are not flags.
 // outline: RunFlagsTest, of
 // --- about end ---
 package org.aristonis.diwan.console.internal.token;
@@ -34,7 +34,7 @@ class RunFlagsTest {
     })
     void eachLevelWordAloneGivesItsLevel(String word, Verbosity level) {
         assertEquals(level, of(word).level(Verbosity.NORMAL));
-        assertTrue(RunFlags.isLevelWord(new String(word.toCharArray())));
+        assertTrue(RunFlags.isRunWord(new String(word.toCharArray())));
     }
 
     @ParameterizedTest
@@ -45,7 +45,7 @@ class RunFlagsTest {
         assertTrue(flags.isHelp());
         assertFalse(flags.isVersion());
         assertEquals(Verbosity.NORMAL, flags.level(Verbosity.NORMAL));
-        assertFalse(RunFlags.isLevelWord(word));
+        assertFalse(RunFlags.isRunWord(word));
     }
 
     @ParameterizedTest
@@ -56,7 +56,25 @@ class RunFlagsTest {
         assertTrue(flags.isVersion());
         assertFalse(flags.isHelp());
         assertEquals(Verbosity.NORMAL, flags.level(Verbosity.NORMAL));
-        assertFalse(RunFlags.isLevelWord(word));
+        assertFalse(RunFlags.isRunWord(word));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"-n", "--no-interaction"})
+    void eachNoInteractionWordForbidsAskingAndIsNoOtherFlag(String word) {
+        RunFlags flags = of("a", word);
+
+        assertTrue(flags.isNoInteraction());
+        assertFalse(flags.isHelp());
+        assertFalse(flags.isVersion());
+        assertEquals(Verbosity.NORMAL, flags.level(Verbosity.NORMAL));
+        assertTrue(RunFlags.isRunWord(new String(word.toCharArray())));
+    }
+
+    @Test
+    void withoutAnOwnWordAskingIsNotForbidden() {
+        assertFalse(of("users:prune", "-q").isNoInteraction());
+        assertFalse(of().isNoInteraction());
     }
 
     @Test
@@ -106,10 +124,13 @@ class RunFlagsTest {
 
     @Test
     void wordsAfterTwoDashesAreNoFlags() {
-        RunFlags flags = of("a", "--", "--help", "--version", "-q", "-vvv", "-h", "-V");
+        RunFlags flags = of(
+                "a", "--", "--help", "--version", "-q", "-vvv", "-h", "-V", "-n",
+                "--no-interaction");
 
         assertFalse(flags.isHelp());
         assertFalse(flags.isVersion());
+        assertFalse(flags.isNoInteraction());
         assertEquals(Verbosity.NORMAL, flags.level(Verbosity.NORMAL));
     }
 
@@ -123,8 +144,9 @@ class RunFlagsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-        "-q\n", " -v", "--help ", "--HELP", "-Q", "-H", "--Quiet", "-vvvv", "-qv", "--vv",
-        "--verbose=2", "--quiet=1", "--silent", "-n", "--q", "-", "", "help", "version"
+        "-q\n", "-n ", " -v", "--help ", "--HELP", "-Q", "-H", "--Quiet", "-vvvv", "-qv", "--vv",
+        "--verbose=2", "--quiet=1", "--silent", "-N", "--no-interaction=1", "--no-interactions",
+        "--q", "-", "", "help", "version"
     })
     void aWordThatOnlyLooksLikeAFlagIsNone(String word) {
         RunFlags flags = of(word);
@@ -132,12 +154,13 @@ class RunFlagsTest {
         assertFalse(flags.isHelp());
         assertFalse(flags.isVersion());
         assertEquals(Verbosity.NORMAL, flags.level(Verbosity.NORMAL));
-        assertFalse(RunFlags.isLevelWord(word));
+        assertFalse(flags.isNoInteraction());
+        assertFalse(RunFlags.isRunWord(word));
     }
 
     @Test
-    void twoDashesAreNoLevelWord() {
-        assertFalse(RunFlags.isLevelWord(new String("--".toCharArray())));
+    void twoDashesAreNoRunWord() {
+        assertFalse(RunFlags.isRunWord(new String("--".toCharArray())));
     }
 
     @Test

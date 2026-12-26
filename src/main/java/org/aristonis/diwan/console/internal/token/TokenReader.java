@@ -1,6 +1,6 @@
 // --- about start ---
-// desc: Reads the words typed after a command name into one value for each declared input, or
-//   fails with one wrong-input error; not exported.
+// desc: Reads the words typed after a command name into one value for each declared input, asking
+//   for missing arguments when it can, or fails with one wrong-input error; not exported.
 // outline: TokenReader, read, Walk
 // --- about end ---
 package org.aristonis.diwan.console.internal.token;
@@ -10,7 +10,6 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import org.aristonis.diwan.console.CommandSpec;
 import org.aristonis.diwan.console.exception.DiwanConsoleWrongInputException;
@@ -40,10 +39,10 @@ public final class TokenReader {
      * {@code false} or an empty list. Lists are unmodifiable and keep the typed order.
      *
      * <p>Before the first {@code --}, a word that chooses a {@link
-     * org.aristonis.diwan.console.Verbosity} level is skipped, unless an option takes the next
-     * word as its value; then the value is refused like any word that starts with a dash. A
-     * skipped word still counts in the positions that errors report. The words for help and
-     * version are not skipped.
+     * org.aristonis.diwan.console.Verbosity} level, {@code -n} and {@code --no-interaction} are
+     * skipped, unless an option takes the next word as its value; then the value is refused like
+     * any word that starts with a dash. A skipped word still counts in the positions that errors
+     * report. The words for help and version are not skipped.
      *
      * <p>An {@link Error} thrown by a value type passes through. If a value type throws
      * {@link InterruptedException}, the interrupt flag of the thread is set again.
@@ -56,7 +55,28 @@ public final class TokenReader {
      * @throws NullPointerException if an argument or a word is {@code null}
      */
     public static InputValues read(CommandSpec spec, List<String> tokens) {
-        return new Walk(spec, tokens).read();
+        return new Walk(spec, tokens, null).read();
+    }
+
+    /**
+     * Reads the typed words like {@link #read(CommandSpec, List)} and asks for the required
+     * arguments that were not typed. A runtime exception or error thrown by {@code answers}
+     * passes through.
+     *
+     * <p>Questions start only after every word was accepted, and only when every missing input
+     * is an argument with a question. They are asked in the declared order. When one gets no
+     * answer, the error names every input that was missing, those already answered included.
+     *
+     * @param spec the definition of the command
+     * @param tokens the words after the command name; must not change during the call
+     * @param answers who is asked; {@code null} when nothing may be asked
+     * @return the values, one for every input of the command
+     * @throws DiwanConsoleWrongInputException if a word does not fit the inputs, a value type
+     *     refuses a value, or a required input is missing and not answered
+     * @throws NullPointerException if {@code spec}, {@code tokens} or a word is {@code null}
+     */
+    public static InputValues read(CommandSpec spec, List<String> tokens, Answers answers) {
+        return new Walk(spec, tokens, answers).read();
     }
 
     /** The state of one reading; made for one call and never shared. */
@@ -69,6 +89,7 @@ public final class TokenReader {
         private final String command;
         private final List<Input<?>> declared;
         private final List<String> tokens;
+        private final Answers answers;
         private final List<Argument<?>> arguments = new ArrayList<>();
         private final Map<String, Option<?>> longOptions = new HashMap<>();
         private final Map<Character, Option<?>> shortOptions = new HashMap<>();
@@ -80,10 +101,11 @@ public final class TokenReader {
         private int nextArgument;
         private boolean optionsEnded;
 
-        Walk(CommandSpec spec, List<String> tokens) {
+        Walk(CommandSpec spec, List<String> tokens, Answers answers) {
             this.command = spec.name();
             this.declared = spec.inputs();
             this.tokens = tokens;
+            this.answers = answers;
             for (Input<?> input : declared) {
                 declare(input);
             }
@@ -102,7 +124,7 @@ public final class TokenReader {
             while (position < tokens.size()) {
                 accept(takeWord());
             }
-            requireNothingMissing();
+            completeMissing();
             return new InputValues(filled());
         }
 
@@ -120,8 +142,8 @@ public final class TokenReader {
                 optionsEnded = true;
             } else if (optionsEnded || word.equals(DASH) || !word.startsWith(DASH)) {
                 argument(word);
-            } else if (!RunFlags.isLevelWord(word)) {
-                // A level word belongs to the run, not to the inputs. It is left out before the
+            } else if (!RunFlags.isRunWord(word)) {
+                // A run word belongs to the run, not to the inputs. It is left out before the
                 // short form is checked, which would refuse -vv as joined options.
                 namedOption(word);
             }
@@ -199,36 +221,51 @@ public final class TokenReader {
             }
         }
 
-        // The failure is not kept as a cause: its text may hold what was typed.
         private Object valueOf(Input<?> input, String text) {
             ValueType<?> type = input.type();
-            Object value;
-            try {
-                value = type.read(text);
-            } catch (InterruptedException failure) {
-                Thread.currentThread().interrupt();
-                throw badValue(input, type, failure.getClass().getName());
-            } catch (Exception failure) {
-                throw badValue(input, type, failure.getClass().getName());
+            Conversion conversion = Conversion.of(type, text);
+            if (!conversion.isAccepted()) {
+                throw badValue(input, type, conversion.causeType());
             }
-            if (value == null) {
-                throw badValue(input, type, "");
-            }
-            return value;
+            return conversion.value();
         }
 
-        private void requireNothingMissing() {
-            List<String> missing = new ArrayList<>();
+        private void completeMissing() {
+            List<Input<?>> missing = new ArrayList<>();
             for (Input<?> input : declared) {
                 if (input.isRequired()
                         && !singles.containsKey(input)
                         && !lists.containsKey(input)) {
-                    missing.add(input.name());
+                    missing.add(input);
                 }
             }
-            if (!missing.isEmpty()) {
-                throw error(WrongInputReason.MISSING, missing, 0, "", "");
+            if (!missing.isEmpty() && !isAnswered(missing)) {
+                List<String> names = new ArrayList<>();
+                for (Input<?> input : missing) {
+                    names.add(input.name());
+                }
+                throw error(WrongInputReason.MISSING, names, 0, "", "");
             }
+        }
+
+        // All or none can be asked, so nobody types an answer for a run that fails anyway.
+        private boolean isAnswered(List<Input<?>> missing) {
+            if (answers == null || !missing.stream().allMatch(Walk::hasQuestion)) {
+                return false;
+            }
+            for (Input<?> input : missing) {
+                Object value = answers.answer((Argument<?>) input);
+                if (value == null) {
+                    return false;
+                }
+                singles.put(input, value);
+            }
+            return true;
+        }
+
+        private static boolean hasQuestion(Input<?> input) {
+            return input instanceof Argument<?> argument
+                    && argument.missingQuestion().isPresent();
         }
 
         private Map<Input<?>, Object> filled() {
@@ -273,20 +310,7 @@ public final class TokenReader {
                     Collections.singletonList(input.name()),
                     position,
                     causeType,
-                    expectedOf(type));
-        }
-
-        // Client code too, so its failure is dropped like that of read: it may hold what was typed.
-        private static String expectedOf(ValueType<?> type) {
-            try {
-                List<String> words = type.words();
-                if (words != null && !words.isEmpty()) {
-                    return "one of " + String.join(", ", words);
-                }
-                return Objects.toString(type.label(), "");
-            } catch (RuntimeException failure) {
-                return "";
-            }
+                    Conversion.expectedOf(type));
         }
 
         private DiwanConsoleWrongInputException error(

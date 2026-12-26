@@ -1,76 +1,100 @@
 ---
 name: diwan-console-usage
-description: Defines commands with Diwan Console, reads their typed input and runs them from a command line or from code. Use when writing or changing code with CommandKernel and its builder (add, addAll, handle, call, terminate, atBootstrap, atTerminate, onFailure), StartStep, EndStep, Command, CommandSpec, CommandBody, CommandRun (get, output, errors, shows, call, callSilently, fail), Verbosity, Argument, Option, Values or ValueType, writing a main method or test that runs a command, using quiet and verbose or console:check, adding org.aristonis:diwan-console, or handling DiwanConsoleException subclasses and the diwan.console error codes.
+description: Writes and runs commands with Diwan Console. Use when code touches org.aristonis:diwan-console, such as ConsoleMain.exit in main; CommandKernel and its builder (add, addAll, config, handle, call, requestStop, atBootstrap, atTerminate, onFailure); Command, CommandSpec, CommandRun (get, output, errors, styled, ask, call, fail); Argument (askWhenMissing), Option, Values; status lines and tables (StyledOutput); questions to the user (Prompt text, secret, confirm, choose, chooseMany, value); stopping on Ctrl+C (onStop, isStopRequested, awaitStop); tests with Terminal.scripted; settings with ConsoleConfigFile; console:check; or DiwanConsoleException classes and diwan.console error codes.
 ---
 
 # Diwan Console usage
 
-Full rules are in the guides of https://github.com/diwan-dev/diwan-docs under `docs/en/console/`:
+Full rules, messages and causes of errors are in the docs of
+https://github.com/diwan-dev/diwan-docs under `docs/en/console/`: `guides/entry-point.md`,
 `guides/commands.md`, `guides/input.md`, `guides/running.md`, `guides/output.md`,
-`guides/built-in-commands.md`, `errors.md`, `reference/error-codes.md`.
+`guides/terminal.md`, `guides/questions.md`, `guides/stopping.md`,
+`guides/built-in-commands.md`, `reference/configuration.md`, `errors.md`,
+`reference/error-codes.md`.
 
 ## Steps
 
 1. Add `org.aristonis:diwan-console:0.1.0`. On the module path, `requires
    org.aristonis.diwan.console;`.
 2. Declare each input as a `static final` constant: an `Argument` (typed by its place) or an
-   `Option` (typed by its name). Something required is `Argument.required`.
+   `Option` (typed by its name). Something required is `Argument.required`; add
+   `askWhenMissing` to ask a person for it.
 3. Build the data with `CommandSpec.of("group:action")`, add texts and working examples, then
    `input(...)`.
-4. Join it with the body: `Command.of(spec, run -> { ... return 0; })`. Read values with
-   `run.get(CONSTANT)`, write with `run.output()` and `run.errors()`, stop with
+4. Join it with the body: `Command.of(spec, run -> { ... return 0; })`. Write data with
+   `run.output()`, messages for people with `run.styled()`, ask with `run.ask()`, stop with
    `run.fail("fixed text")`.
-5. Build one kernel for the application: `CommandKernel.builder(name, version)`, then `add` or
-   `addAll`, then `build()`. Keep it.
-6. In the entry code, call `handle`, then `terminate` in `finally`, then exit with the status.
-7. In a test or in the build pipeline, run `console:check` with `kernel.call` and assert status 0.
-   An error gives status 1. A later version can bring new notes, which keep status 0.
+5. In a command that runs long, use `run.awaitStop`, `run.isStopRequested` or `run.onStop`.
+6. Build one kernel: `CommandKernel.builder(name, version)`, `add` or `addAll`, `build()`.
+7. In `main`, write one line: `ConsoleMain.exit(kernel, args);`.
+8. Test with `Terminal.scripted`, and assert that `console:check` gives status 0.
 
 ## The real API
 
 ```java
 // org.aristonis.diwan.console
-CommandKernel builder(String name, String version)          // returns CommandKernel.Builder
-    int handle(List<String> words, PrintWriter output, PrintWriter errors)   // command line
+ConsoleMain   static void exit(CommandKernel kernel, String[] arguments)      // ends the process
+              static void exit(CommandKernel kernel, String[] arguments, Terminal terminal)
+CommandKernel static CommandKernel.Builder builder(String name, String version)
+    int handle(List<String> words, Terminal terminal)        // the only form with colour, questions
+    int handle(List<String> words, PrintWriter output, PrintWriter errors)   // plain, never asks
     int handle(List<String> words, PrintWriter output)
     int call(String command, List<String> words, PrintWriter output, PrintWriter errors)
     int call(String command, List<String> words, PrintWriter output)         // from code
-    void terminate(List<String> words, int status)
+    void terminate(List<String> words, int status)          // follows handle; ConsoleMain does it
+    void requestStop()                                      // for good: the kernel is not reused
     void bootstrap()      List<String> commandNames()
+    int maxCallDepth()    int stopTimeout()    int questionTries()
 Builder       add(Command... commands)   addAll(List<Command> commands)
+              config(ConfigFile file, ConfigSource env)     // or config(ConfigSource config)
               defaultCommand(String name)                   // without it: list
               withoutBuiltIns()                             // then defaultCommand is needed
-              atBootstrap(StartStep step)
-              atTerminate(EndStep step)
+              atBootstrap(StartStep step)                   // void run() throws Exception
+              atTerminate(EndStep step)          // void run(List<String>, int) throws Exception
               onFailure(Consumer<? super Throwable> receiver)
-              CommandKernel build()                         // refuses console: names
-StartStep     void run() throws Exception
-EndStep       void run(List<String> arguments, int status) throws Exception
-Command       of(CommandSpec spec, CommandBody body)        // spec()
-CommandSpec   of(String name)
+              CommandKernel build()
+Command       static of(CommandSpec spec, CommandBody body)
+CommandSpec   static of(String name)
     description(String)  help(String)  example(String)  alias(String)  hidden()
     input(Input<?>... inputs)                               // each returns a new CommandSpec
 CommandBody   int run(CommandRun run) throws Exception
-CommandRun    <T> T get(Input<T> input)
-              List<String> tokens()                         // the words after the command name
-              PrintWriter output()      PrintWriter errors()
-              boolean shows(Verbosity level)
+CommandRun    <T> T get(Input<T> input)          List<String> tokens()
+              PrintWriter output()               PrintWriter errors()
+              StyledOutput styled()              Prompt ask()
+              boolean shows(Verbosity level)     // QUIET, NORMAL, VERBOSE, VERY_VERBOSE, DEBUG
               int call(String command, String... words)
-              int callSilently(String command, String... words)   // drops output and errors
+              int callSilently(String command, String... words)   // drops text, never asks
+              boolean isStopRequested()
+              boolean awaitStop(Duration timeout) throws InterruptedException
+              void onStop(Runnable cleanup)
               fail(String message)                          // always throws
-Verbosity     QUIET, NORMAL, VERBOSE, VERY_VERBOSE, DEBUG
+StyledOutput  info(String)  comment(String)  success(String)        // to output
+              warn(String)  error(String)                           // to errors
+              table(List<String> headers, List<? extends List<?>> rows)
+Prompt        String text(String question)        String text(String question, String default)
+              char[] secret(String question)      boolean confirm(String question, boolean default)
+              <T> T choose(String question, List<T> choices, Function<? super T, String> label)
+              <T> T choose(question, choices, label, T defaultValue)
+              <T> List<T> chooseMany(question, choices, label)
+              <T> T value(String question, ValueType<T> type)
+
+// org.aristonis.diwan.console.terminal
+Terminal      static Terminal system()    static ScriptedTerminal scripted(String... answers)
+ScriptedTerminal  List<String> questions()   String outputText()   String errorText()
+
+// org.aristonis.diwan.console.config
+ConsoleConfigFile   // public constructor; settings under the top key "console"
 
 // org.aristonis.diwan.console.input
-Argument   required(name, type)          Argument<T>
+Argument   required(name, type)          Argument<T>       askWhenMissing(String question)
            value(name, type, default)    Argument<T>
            optional(name, type)          Argument<Optional<T>>
            list(name, type)              Argument<List<T>>
-Option     flag(name)                    Option<Boolean>
+Option     flag(name)                    Option<Boolean>   shortName(char)
            value(name, type, default)    Option<T>
            optional(name, type)          Option<Optional<T>>
            list(name, type)              Option<List<T>>
-           shortName(char)               new Option; only options have it
-           description(String)           on both, returns a new object
+           description(String)           on Argument and Option, returns a new object
 Values     text()  integer()  longNumber()  decimal()  decimal(int maxLength)
            choice(E... constants)        DARK_BLUE is typed as dark-blue
            of(String label, ValueType.Reader<? extends T> reader)
@@ -78,171 +102,197 @@ Values     text()  integer()  longNumber()  decimal()  decimal(int maxLength)
 
 ## Example
 
-A command:
+A command with a question for a missing argument, a default for scripts, a secret and a table:
 
 ```java
+import java.util.Arrays;
 import java.util.List;
 import org.aristonis.diwan.console.Command;
 import org.aristonis.diwan.console.CommandSpec;
-import org.aristonis.diwan.console.Verbosity;
 import org.aristonis.diwan.console.input.Argument;
 import org.aristonis.diwan.console.input.Option;
 import org.aristonis.diwan.console.input.Values;
 
-final class PruneUsers {
+final class RemoveUser {
 
-    interface UserStore {
-        int prune(int days, List<String> tags, boolean dryRun);
+    interface Users {
+        List<List<Object>> filesOf(String email);
+        void remove(String email, boolean keepFiles, char[] password);
     }
 
-    private static final Argument<Integer> DAYS =
-            Argument.value("days", Values.integer(), 30).description("Days without a sign-in");
-    private static final Option<Boolean> DRY_RUN =
-            Option.flag("dry-run").shortName('d').description("Delete nothing");
-    private static final Option<List<String>> TAGS =
-            Option.list("tag", Values.text()).description("Only users with this tag");
+    private enum FileAction { ARCHIVE, DELETE }
 
-    static Command command(UserStore users) {
+    private static final Argument<String> EMAIL = Argument.required("email", Values.text())
+            .description("The user to remove")
+            .askWhenMissing("Which user?");
+    private static final Option<Boolean> YES =
+            Option.flag("yes").shortName('y').description("Remove without asking");
+
+    static Command command(Users users) {
         return Command.of(
-                CommandSpec.of("users:prune")
-                        .description("Delete old users")
-                        .example("users:prune 60 --dry-run")
-                        .input(DAYS, DRY_RUN, TAGS),
+                CommandSpec.of("users:remove")
+                        .description("Removes a user")
+                        .example("users:remove ali@example.com --yes")
+                        .input(EMAIL, YES),
                 run -> {
-                    int days = run.get(DAYS);
-                    if (days < 1) {
-                        throw run.fail("days must be at least 1");
+                    String email = run.get(EMAIL);
+                    run.styled().table(Arrays.asList("File", "Size"), users.filesOf(email));
+                    FileAction action = run.ask().choose("What to do with the files?",
+                            Arrays.asList(FileAction.values()), FileAction::name,
+                            FileAction.ARCHIVE);
+                    if (!run.get(YES) && !run.ask().confirm("Remove " + email + "?", false)) {
+                        run.styled().warn("Nothing was removed");
+                        return 1;
                     }
-                    int removed = users.prune(days, run.get(TAGS), run.get(DRY_RUN));
-                    run.output().println("Removed " + removed);
-                    if (run.shows(Verbosity.VERBOSE)) {
-                        run.output().println("Older than " + days + " days");
+                    char[] password = run.ask().secret("Admin password:");
+                    try {
+                        users.remove(email, action == FileAction.ARCHIVE, password);
+                    } finally {
+                        Arrays.fill(password, '\0');
                     }
-                    if (removed == 0) {
-                        run.errors().println("No user matched");
-                    }
-                    // Another command, with the same writers and level. Check its status.
-                    return run.call("cache:clear");
+                    run.styled().success("Removed " + email);
+                    return 0;
                 });
     }
 }
 ```
 
-The kernel and the entry code:
+A long-running command and the entry point:
 
 ```java
-import java.io.PrintWriter;
-import java.util.Arrays;
-import java.util.List;
+import java.time.Duration;
 import org.aristonis.diwan.console.Command;
 import org.aristonis.diwan.console.CommandKernel;
 import org.aristonis.diwan.console.CommandSpec;
+import org.aristonis.diwan.console.ConsoleMain;
+import org.aristonis.diwan.console.config.ConsoleConfigFile;
+import org.aristonis.diwan.contracts.config.ConfigSource;
 
 public final class Shop {
 
-    static CommandKernel kernel() {
-        Command clear = Command.of(
-                CommandSpec.of("cache:clear").description("Clears the cache"),
-                run -> 0);
+    interface Jobs {
+        void runNext() throws Exception;
+        void close();
+    }
+
+    static Command work(Jobs jobs) {
+        return Command.of(
+                CommandSpec.of("jobs:work").description("Runs the waiting jobs"),
+                run -> {
+                    run.onStop(jobs::close);
+                    while (!run.awaitStop(Duration.ofSeconds(1))) {
+                        jobs.runNext();
+                    }
+                    return 0;
+                });
+    }
+
+    // env is the ConfigSource of the application that holds its environment.
+    static CommandKernel kernel(RemoveUser.Users users, Jobs jobs, ConfigSource env) {
         return CommandKernel.builder("shop", "2.4.0")
-                .add(PruneUsers.command((days, tags, dryRun) -> 0), clear)
+                .add(RemoveUser.command(users), work(jobs))
+                .config(new ConsoleConfigFile(), env)
                 .onFailure(failure -> failure.printStackTrace())
                 .build();
     }
 
-    public static void main(String[] args) {
-        CommandKernel kernel = kernel();
-        List<String> words = Arrays.asList(args);
-        // true flushes at each println: else text waits for the end and is lost on Ctrl+C
-        PrintWriter output = new PrintWriter(System.out, true);
-        PrintWriter errors = new PrintWriter(System.err, true);
-        int status = 1;
-        try {
-            status = kernel.handle(words, output, errors);
-        } finally {
-            kernel.terminate(words, status);
-        }
-        System.exit(status);
+    static void start(CommandKernel kernel, String[] args) {
+        ConsoleMain.exit(kernel, args); // the one line of main
     }
 }
 ```
 
-In a test (`text` then holds what the check reported):
+A test (`kernel` is built as above, with fakes):
 
 ```java
-import java.io.PrintWriter;
-import java.io.StringWriter;
-import java.util.List;
+import java.util.Arrays;
+import org.aristonis.diwan.console.terminal.ScriptedTerminal;
+import org.aristonis.diwan.console.terminal.Terminal;
 
-StringWriter text = new StringWriter();
-int status = Shop.kernel().call("console:check", List.of(), new PrintWriter(text));
-// assert that status is 0
+// Answers in the order asked: email, files, confirm, password.
+ScriptedTerminal terminal = Terminal.scripted("ali@example.com", "DELETE", "yes", "secret");
+int status = kernel.handle(Arrays.asList("users:remove"), terminal);
+// assert: status is 0, terminal.outputText() holds "Removed ali@example.com",
+// terminal.questions() has 4 entries
+
+int check = kernel.handle(Arrays.asList("console:check"), Terminal.scripted());
+// assert: check is 0
 ```
 
-## Running and output
+Kotlin differs here:
 
-- `handle` reports a failure as status 1 and one line in `errors`; it does not throw an
-  `Exception`. `call` and `run.call` throw instead, and write no line.
-- `terminate` follows `handle` only, never `call`.
-- `onFailure` is off until set. It receives the cause of a failed command-line run and of a failed
-  `atTerminate` step, so the stack trace can be logged. A failed `call` goes to its caller.
-- The kernel flushes both writers and never closes them.
-- After a command name, `-q` or `--quiet` drops `run.output()` (errors are still written); `-v`,
-  `-vv` and `-vvv` raise the level that `run.shows` reads.
-- Built in: `list`, `help`, `version`, `console:check`, and `--help`, `-h`, `--version`, `-V`
-  after a command name. See `guides/built-in-commands.md`.
+```kotlin
+fun main(args: Array<String>) = ConsoleMain.exit(kernel(), args)
+
+val password: CharArray = run.ask().secret("Admin password:")
+// after use, in finally:
+password.fill('\u0000')
+
+with(run.styled()) {
+    error("No user matched") // prints a line; it does not throw like Kotlin's error()
+}
+```
+
+## Settings
+
+Pass `ConsoleConfigFile` with `config(file, env)`, or your configuration with `config(source)`.
+Without either, the defaults apply. Read a value from the kernel (`stopTimeout()`,
+`questionTries()`, `maxCallDepth()`); they are read at bootstrap. To change a default, copy
+`ConsoleConfigFile` into your config package. Keys and environment names:
+`reference/configuration.md`.
 
 ## Error codes
 
 All exceptions are unchecked, in the `diwan.console` namespace. Catch the class, not the message.
-The context keys and every reason are in `reference/error-codes.md`.
+Causes, context keys and reasons: `reference/error-codes.md`.
 
 | Code and class | When | What to do |
 |---|---|---|
-| `WRONG_INPUT`, `DiwanConsoleWrongInputException` | The words do not fit the inputs of the command. | The user gives other words. |
-| `BAD_DEFINITION`, `DiwanConsoleBadDefinitionException` | A command, an input or a kernel is defined wrongly, or `run.get` gets an input the command does not hold. | Fix the code; read `reason()` and `name()`. |
-| `COMMAND_FAILED`, `DiwanConsoleCommandFailedException` | The body called `run.fail`. | A normal stop chosen by the command. |
-| `UNKNOWN_COMMAND`, `DiwanConsoleUnknownCommandException` | No command has the name. | Read `reason()` (`UnknownCommandReason`). Use a name from `commandNames()`, or register the command. |
-| `CONTESTED_COMMAND`, `DiwanConsoleContestedCommandException` | Two different commands claim the name. | Read `claimants()`, run `console:check` and rename one. |
+| `WRONG_INPUT`, `DiwanConsoleWrongInputException` | The words do not fit the inputs. | The user gives other words. |
+| `NO_ANSWER`, `DiwanConsoleNoAnswerException` | A question gets no answer. | Read `reason()` (`NoAnswerReason`). For scripts give a default or an argument. |
+| `INVALID_CONFIG`, `DiwanConsoleConfigException` | A setting is out of range, or a config file has another top key. | Fix the value at `key()`. |
+| `BAD_DEFINITION`, `DiwanConsoleBadDefinitionException` | A command, input, kernel or choice list is defined wrongly. | Fix the code; read `reason()` and `name()`. |
+| `COMMAND_FAILED`, `DiwanConsoleCommandFailedException` | The body called `run.fail`. | A stop chosen by the command. |
+| `UNKNOWN_COMMAND`, `DiwanConsoleUnknownCommandException` | No command has the name. | Use a name from `commandNames()`, or register it. |
+| `CONTESTED_COMMAND`, `DiwanConsoleContestedCommandException` | Two commands claim the name. | Run `console:check` and rename one. |
 | `CALL_TOO_DEEP`, `DiwanConsoleCallTooDeepException` | Commands call each other too deeply. | Remove the loop of calls. |
-| `REENTRANT_BOOTSTRAP`, `DiwanConsoleReentrantBootstrapException` | An `atBootstrap` step calls the kernel. | Take that call out of the step. |
-
-Another exception from a command or a start step reaches a `call` caller wrapped in a
-`DiwanException`, with the original as its cause.
+| `REENTRANT_BOOTSTRAP`, `DiwanConsoleReentrantBootstrapException` | A start step calls the kernel. | Take that call out. |
 
 ## Pitfalls
 
-- Write to `run.output()` and `run.errors()`, never to `System.out`: the text would miss the
-  writer that the caller reads. Only the entry code wraps `System.out`.
-- `run.call` returns a status other than 0 without throwing. Do not ignore it.
-- The help and level words are also read from a call from code. Put `"--"` before a value that
-  could be `--help`, `-q` or the like.
-- An `atBootstrap` step runs once, before the first command. It must not call the kernel, or wait
-  for a thread that does. It may throw a checked exception. A step that fails makes the kernel
-  fail for good.
-- An `atTerminate` step may throw a checked exception too. The later steps still run.
-- The name given to `run.call` and `run.callSilently` is a fixed text, never typed input.
-- Commands are registered as objects or a list (`add`, `addAll`). There are no annotations and no
-  class scan, and no signature text such as `users:prune {days}`.
-- Every `example` must be a line that works, with real values and no placeholders.
-  `console:check` reads them without running the command.
-- The body returns an `int` status from 0 to 255; any other number counts as 1. It keeps no state
-  in fields or captured variables.
-- `shortName` and `description` return a new object. Discarding the result changes nothing.
-- A value that starts with a dash needs the equals form: `--limit=-5`, not `--limit -5` or `-l -5`.
-  As an argument, type `--` before it.
-- A short option is its own word with its value in the next one: `-l 5`. `-l5`, `-l=5` and joined
-  `-dl` are wrong input.
-- There is no required option.
-- An empty list means nothing was typed, not "all". There is no required list: check `isEmpty()`
-  in the body when one is needed.
-- A default is shared by every run: make it immutable, never a secret, never `null`.
-- Never put typed input or a secret into the message of `run.fail`.
-- Names are `group:action` with one colon at most.
-- A name or an alias that starts with `console:` is kept for the library: `build()` refuses it.
-- Some option names are reserved (`help`, `version`, `env`, `-v`, `-n` and others): see
-  `guides/input.md`.
-- A value type made with `Values.of` is shared by every run and thread. Keep it stateless and free
-  of slow or outside work. Its exception message is dropped from the error.
-- A wrong definition throws when the object is made. In a `static final` field it reaches the
-  caller as `ExceptionInInitializerError`, with the `DiwanConsoleBadDefinitionException` as cause.
+Stopping (`guides/stopping.md`):
+
+- Never call `System.exit` in a command: return the status. An exit runs no cleanup.
+- An `onStop` cleanup may close something, set a flag or write. It never asks, calls a command
+  or waits for the command: it can run on another thread.
+- A command that uses no stop method is not waited for on Ctrl+C.
+
+Questions (`guides/questions.md`):
+
+- In a pipeline, with `-n`, quiet, `callSilently` or a call from code, nobody answers. A piped
+  text is not an answer. Only `confirm`, and `text` and `choose` with a default, still work.
+- `secret`, `value`, `chooseMany` and the forms without a default then throw. A command for
+  scripts takes such a value from an argument, an option or configuration.
+- Give a `confirm` before a destructive step the default `false`, and offer a flag such as
+  `--yes`.
+- Clear the `char[]` of `secret` after use, and do not turn it into a `String`.
+- `askWhenMissing` works on a required argument only.
+
+Output and settings:
+
+- `output()` is for data that another program reads; `styled().warn` and `error` are for people
+  and go to `errors()`. Quiet drops `output()`, `info`, `comment`, `success` and tables.
+- Never write to `System.out`, and never close a writer of the run.
+- Do not repeat a key, an environment name or a default of `ConsoleConfigFile` in your code.
+
+Commands:
+
+- `run.call` returns a status other than 0 without throwing. Check it. Its name is a fixed
+  text; put `"--"` before a value that came from input.
+- Keep no state of a run in a field or a captured variable.
+- Never put typed input or a secret into `run.fail`, and never make a secret a default.
+- Names are `group:action` with one colon at most; `console:` is kept for the library.
+- There is no required option, no annotation and no class scan. An empty list means nothing
+  was typed, not "all".
+- A value that starts with a dash needs `--limit=-5`. Short options are separate words.
+- Some option names are reserved (`help`, `env`, `-v`, `-n` and others): `guides/input.md`.

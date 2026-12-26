@@ -31,15 +31,33 @@ class LineBreaksTest {
         assertEquals("a  b  ", LineBreaks.oneLine("a\n\nb\n\n"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "\r\n", "\n", "\r", "\u000B", "\f", "\u0085", "\u2028", "\u2029",
+    })
+    void allLinesSplitAtEachKindOfBreak(String lineBreak) {
+        assertEquals(Arrays.asList("a", "b"), LineBreaks.allLines("a" + lineBreak + "b"));
+    }
+
+    @Test
+    void allLinesKeepEveryEmptyLine() {
+        assertEquals(Arrays.asList("", "a", "", "b", "", ""),
+                LineBreaks.allLines("\na\n\nb\n\n"));
+        assertEquals(Arrays.asList(""), LineBreaks.allLines(""));
+    }
+
     @Test
     void theLinesCannotBeChanged() {
         assertThrows(UnsupportedOperationException.class,
                 () -> LineBreaks.lines("a\nb").set(0, "c"));
+        assertThrows(UnsupportedOperationException.class,
+                () -> LineBreaks.allLines("a\nb").set(0, "c"));
     }
 
     @Test
     void nullIsRefused() {
         assertThrows(NullPointerException.class, () -> LineBreaks.oneLine(null));
         assertThrows(NullPointerException.class, () -> LineBreaks.lines(null));
+        assertThrows(NullPointerException.class, () -> LineBreaks.allLines(null));
     }
 }

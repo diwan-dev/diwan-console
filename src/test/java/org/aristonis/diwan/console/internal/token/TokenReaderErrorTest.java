@@ -1,6 +1,7 @@
 // --- about start ---
 // desc: Tests the wrong-input errors of TokenReader: reason, inputs and position, which error
-//   wins, words near the level words, failing value types and that no typed word is kept.
+//   wins, words near the level words, failing value types, missing arguments that are not asked
+//   for and that no typed word is kept.
 // outline: TokenReaderErrorTest, FailingType, assertWrong, assertHoldsNoSecret
 // --- about end ---
 package org.aristonis.diwan.console.internal.token;
@@ -128,7 +129,8 @@ class TokenReaderErrorTest {
         assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "--quiet=1");
         assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "--vv");
         assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "--silent");
-        assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "-n");
+        assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "-N");
+        assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "--no-interaction=1");
         assertPlain(WrongInputReason.UNKNOWN_OPTION, 1, "-Q");
         assertPlain(WrongInputReason.JOINED_SHORT_OPTIONS, 1, "-q\n");
         assertPlain(WrongInputReason.JOINED_SHORT_OPTIONS, 1, "-qv");
@@ -387,6 +389,101 @@ class TokenReaderErrorTest {
         assertNoLeak(WrongInputReason.JOINED_SHORT_OPTIONS, List.of(), 1, "-d" + SECRET);
         assertNoLeak(WrongInputReason.BAD_VALUE, List.of("days"), 1, "--days=" + SECRET);
         assertNoLeak(WrongInputReason.LOST_CHARACTER, List.of(), 1, SECRET + "\uFFFD");
+    }
+
+    @Test
+    void anUnknownOptionWinsOverAMissingArgumentAndNothingIsAsked() {
+        CommandSpec spec = CommandSpec.of("close").input(asking("id"));
+        List<Argument<?>> asked = new ArrayList<>();
+
+        DiwanConsoleWrongInputException error =
+                failAsking(spec, recording(asked, "a"), "--nope");
+
+        assertEquals(WrongInputReason.UNKNOWN_OPTION, error.reason());
+        assertEquals(List.of(), asked);
+    }
+
+    @Test
+    void nothingIsAskedWhenOneMissingArgumentHasNoQuestion() {
+        CommandSpec spec = CommandSpec.of("close")
+                .input(asking("id"), Argument.required("reason", Values.text()));
+        List<Argument<?>> asked = new ArrayList<>();
+
+        DiwanConsoleWrongInputException error = failAsking(spec, recording(asked, "a"));
+
+        assertEquals(WrongInputReason.MISSING, error.reason());
+        assertEquals(List.of("id", "reason"), error.inputs());
+        assertEquals(List.of(), asked);
+    }
+
+    @Test
+    void theOrderOfTheMissingArgumentsDoesNotMakeOneAskable() {
+        CommandSpec spec = CommandSpec.of("close")
+                .input(Argument.required("reason", Values.text()), asking("id"));
+        List<Argument<?>> asked = new ArrayList<>();
+
+        DiwanConsoleWrongInputException error = failAsking(spec, recording(asked, "a"));
+
+        assertEquals(List.of("reason", "id"), error.inputs());
+        assertEquals(List.of(), asked);
+    }
+
+    @Test
+    void withoutAnyoneToAskTheMissingErrorNamesEveryMissingArgument() {
+        CommandSpec spec = CommandSpec.of("close").input(asking("id"), asking("reason"));
+
+        DiwanConsoleWrongInputException error = failAsking(spec, null);
+
+        assertEquals(WrongInputReason.MISSING, error.reason());
+        assertEquals(List.of("id", "reason"), error.inputs());
+        assertEquals(0, error.position());
+    }
+
+    @Test
+    void aLaterQuestionThatNobodyAnswersGivesTheWholeMissingList() {
+        CommandSpec spec =
+                CommandSpec.of("close").input(asking("id"), asking("reason"), asking("note"));
+        List<Argument<?>> asked = new ArrayList<>();
+        Answers answers = argument -> {
+            asked.add(argument);
+            return argument.name().equals("id") ? SECRET : null;
+        };
+
+        DiwanConsoleWrongInputException error = failAsking(spec, answers);
+
+        assertEquals(WrongInputReason.MISSING, error.reason());
+        assertEquals(List.of("id", "reason", "note"), error.inputs());
+        assertEquals(2, asked.size());
+        assertHoldsNoSecret(error);
+    }
+
+    @Test
+    void aFailureOfTheQuestionPassesUnchanged() {
+        CommandSpec spec = CommandSpec.of("close").input(asking("id"));
+        IllegalStateException thrown = new IllegalStateException("boom");
+        Answers answers = argument -> {
+            throw thrown;
+        };
+
+        assertSame(thrown, assertThrows(IllegalStateException.class,
+                () -> TokenReader.read(spec, List.of(), answers)));
+    }
+
+    private static Argument<String> asking(String name) {
+        return Argument.required(name, Values.text()).askWhenMissing("Which " + name + "?");
+    }
+
+    private static Answers recording(List<Argument<?>> asked, String answer) {
+        return argument -> {
+            asked.add(argument);
+            return answer;
+        };
+    }
+
+    private static DiwanConsoleWrongInputException failAsking(
+            CommandSpec spec, Answers answers, String... words) {
+        return assertThrows(DiwanConsoleWrongInputException.class,
+                () -> TokenReader.read(spec, List.of(words), answers));
     }
 
     private static CommandSpec specWith(ValueType<String> type) {

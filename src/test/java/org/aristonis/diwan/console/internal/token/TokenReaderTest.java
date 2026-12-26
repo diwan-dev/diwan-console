@@ -214,6 +214,69 @@ class TokenReaderTest {
         ListChecks.assertRefusesEveryChange(list, "z");
     }
 
+    @Test
+    void anAnswerIsTheValueOfAMissingArgument() {
+        Argument<Integer> id =
+                Argument.required("id", Values.integer()).askWhenMissing("Which user id?");
+        CommandSpec spec = CommandSpec.of("show").input(id);
+
+        InputValues values = TokenReader.read(spec, List.of(), argument -> 0);
+
+        assertEquals(0, values.valueOf(id));
+    }
+
+    @Test
+    void missingArgumentsAreAskedInTheDeclaredOrder() {
+        Argument<String> first =
+                Argument.required("zeta", Values.text()).askWhenMissing("Zeta?");
+        Argument<String> second =
+                Argument.required("alpha", Values.text()).askWhenMissing("Alpha?");
+        CommandSpec spec = CommandSpec.of("show").input(first, second);
+        List<Argument<?>> asked = new ArrayList<>();
+
+        InputValues values = TokenReader.read(spec, List.of(), argument -> {
+            asked.add(argument);
+            return argument.name();
+        });
+
+        assertEquals(List.of(first, second), asked);
+        assertEquals("zeta", values.valueOf(first));
+        assertEquals("alpha", values.valueOf(second));
+    }
+
+    @Test
+    void aTypedArgumentIsNotAskedForAlthoughItHasAQuestion() {
+        Argument<String> first = Argument.required("from", Values.text()).askWhenMissing("From?");
+        Argument<String> second = Argument.required("to", Values.text()).askWhenMissing("To?");
+        CommandSpec spec = CommandSpec.of("move").input(first, second);
+        List<Argument<?>> asked = new ArrayList<>();
+
+        InputValues values = TokenReader.read(spec, List.of("a"), argument -> {
+            asked.add(argument);
+            return "b";
+        });
+
+        assertEquals(List.of(second), asked);
+        assertEquals("a", values.valueOf(first));
+        assertEquals("b", values.valueOf(second));
+    }
+
+    @Test
+    void theNoInteractionWordsAreSkipped() {
+        InputValues values = read("-n", "a", "--no-interaction", "b");
+
+        assertEquals("a", values.valueOf(SOURCE));
+        assertEquals(List.of("b"), values.valueOf(REST));
+    }
+
+    @Test
+    void afterTwoDashesTheNoInteractionWordsAreArguments() {
+        InputValues values = read("--", "-n", "--no-interaction");
+
+        assertEquals("-n", values.valueOf(SOURCE));
+        assertEquals(List.of("--no-interaction"), values.valueOf(REST));
+    }
+
     @SuppressWarnings("unchecked")
     private static List<String> listOf(InputValues values, Input<List<String>> input) {
         return (List<String>) values.valueOf(input);

@@ -1,11 +1,15 @@
 // --- about start ---
-// desc: An input typed by its place among the words: required, with a default, optional or a list.
-// outline: Argument, required, value, optional, list, description
+// desc: An input typed by its place among the words: required, with a default, optional or a list;
+//   a required one can carry a question.
+// outline: Argument, required, value, optional, list, description, askWhenMissing,
+//   missingQuestion
 // --- about end ---
 package org.aristonis.diwan.console.input;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import org.aristonis.diwan.console.exception.BadDefinitionReason;
 import org.aristonis.diwan.console.exception.DiwanConsoleBadDefinitionException;
 
 /**
@@ -24,13 +28,18 @@ import org.aristonis.diwan.console.exception.DiwanConsoleBadDefinitionException;
  */
 public final class Argument<T> extends Input<T> {
 
+    // Null when the argument has no question.
+    private final String question;
+
     private Argument(String name, ValueType<?> type, boolean required, boolean list,
             Object defaultValue) {
         super(name, type, required, list, defaultValue);
+        this.question = null;
     }
 
-    private Argument(Argument<T> source, String description) {
+    private Argument(Argument<T> source, String description, String question) {
         super(source, description);
+        this.question = question;
     }
 
     /**
@@ -110,7 +119,41 @@ public final class Argument<T> extends Input<T> {
      */
     @Override
     public Argument<T> description(String text) {
-        return new Argument<T>(this, text);
+        return new Argument<T>(this, text, question);
+    }
+
+    /**
+     * Returns a copy of this argument with a question to ask when the user typed no value.
+     *
+     * <p>The question is asked only when somebody can answer it and every other missing
+     * argument has a question too; otherwise the run fails as for any missing argument.
+     *
+     * @param question the question; it replaces the one of this argument
+     * @return the copy, equal to this argument
+     * @throws DiwanConsoleBadDefinitionException if this argument is not required, as every
+     *     argument not made with {@link #required} is
+     * @throws IllegalArgumentException if {@code question} is empty or blank
+     * @throws NullPointerException if {@code question} is {@code null}
+     */
+    public Argument<T> askWhenMissing(String question) {
+        Objects.requireNonNull(question, "question");
+        if (!isRequired()) {
+            throw new DiwanConsoleBadDefinitionException(
+                    name(), BadDefinitionReason.QUESTION_NOT_ALLOWED);
+        }
+        if (question.chars().allMatch(Character::isWhitespace)) {
+            throw new IllegalArgumentException("question must not be blank");
+        }
+        return new Argument<T>(this, description(), question);
+    }
+
+    /**
+     * Returns the question to ask when the user typed no value.
+     *
+     * @return the question; empty when none was given
+     */
+    public Optional<String> missingQuestion() {
+        return Optional.ofNullable(question);
     }
 
     @Override

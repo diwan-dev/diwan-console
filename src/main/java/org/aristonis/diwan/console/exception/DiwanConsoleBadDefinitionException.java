@@ -1,5 +1,6 @@
 // --- about start ---
-// desc: Error for a command, input or kernel that is defined wrongly (code BAD_DEFINITION).
+// desc: Error for a command, input, question or kernel that is defined wrongly (code
+//   BAD_DEFINITION).
 // outline: DiwanConsoleBadDefinitionException (name, reason)
 // --- about end ---
 package org.aristonis.diwan.console.exception;
@@ -11,7 +12,7 @@ import org.aristonis.diwan.console.DiwanConsoleErrorCode;
 import org.aristonis.diwan.console.DiwanConsoleException;
 
 /**
- * A command, one of its inputs or a kernel is defined wrongly.
+ * A command, one of its inputs, a question or a kernel is defined wrongly.
  *
  * <p>Carries {@link DiwanConsoleErrorCode#BAD_DEFINITION}; the context keys {@code name} and
  * {@code reason} hold what the readers return. The name may be shown, because the developer
@@ -70,8 +71,8 @@ public final class DiwanConsoleBadDefinitionException extends DiwanConsoleExcept
             case REQUIRED_AFTER_OPTIONAL ->
                     "required argument " + name + " follows one that can be left out";
             case NULL_DEFAULT -> "the default of input " + name + " is null";
-            case BAD_CHOICE -> name + " needs at least one constant, and for each a different word in"
-                    + " the form of an input name";
+            case BAD_CHOICE -> name + " needs at least one constant, and for each a different"
+                    + " word in the form of an input name";
             case RESERVED_NAME -> "name " + name + " is reserved";
             case RESERVED_SHORT_NAME -> "the short name of option " + name + " is reserved";
             case UNKNOWN_INPUT -> "input " + name + " is not declared by the command";
@@ -80,7 +81,11 @@ public final class DiwanConsoleBadDefinitionException extends DiwanConsoleExcept
             case MISSING_DEFAULT_COMMAND ->
                     "a default command is needed when the built-in commands are off";
             case DEFAULT_NOT_OFFERED ->
-                    "the default of input " + name + " is not one of its choices";
+                    "the default of " + name + " is not one of its choices";
+            case BAD_CHOICE_LIST -> name + " needs at least one choice, and for each a different"
+                    + " label on one line, without a comma when several can be chosen";
+            case QUESTION_NOT_ALLOWED ->
+                    "argument " + name + " is not required, so it cannot have a question";
         };
     }
 

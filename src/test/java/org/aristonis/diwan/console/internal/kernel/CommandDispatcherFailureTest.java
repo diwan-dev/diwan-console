@@ -1,7 +1,7 @@
 // --- about start ---
 // desc: Tests the failure line, the wrapping, the flush, failed start and end steps and the
 //   errors that pass through the command dispatcher.
-// outline: CommandDispatcherFailureTest, ProbeWriter, logged, sneakyThrow
+// outline: CommandDispatcherFailureTest, ProbeWriter, depthOf, logged, sneakyThrow
 // --- about end ---
 package org.aristonis.diwan.console.internal.kernel;
 
@@ -32,6 +32,9 @@ import org.aristonis.diwan.console.exception.DiwanConsoleCommandFailedException;
 import org.aristonis.diwan.console.exception.DiwanConsoleContestedCommandException;
 import org.aristonis.diwan.console.input.Argument;
 import org.aristonis.diwan.console.input.Values;
+import org.aristonis.diwan.console.internal.config.MapConfigSource;
+import org.aristonis.diwan.console.internal.config.Settings;
+import org.aristonis.diwan.contracts.config.ConfigValues;
 import org.aristonis.diwan.contracts.error.DiwanCoreErrorCode;
 import org.aristonis.diwan.contracts.error.DiwanException;
 import org.junit.jupiter.api.Test;
@@ -40,7 +43,6 @@ import org.junit.jupiter.api.parallel.ResourceLock;
 @ResourceLock("org.aristonis.diwan.console.logging")
 class CommandDispatcherFailureTest {
 
-    private static final int LIMIT = 16;
     private static final String EOL = System.lineSeparator();
     private static final String SECRET = "zqxsecret";
     private static final String STATE = "java.lang.IllegalStateException";
@@ -211,11 +213,13 @@ class CommandDispatcherFailureTest {
         IllegalStateException broken = new IllegalStateException(SECRET);
         output.onFlush = broken;
         // One level only, so a level that is not counted back refuses the next run.
+        Settings oneLevel = depthOf(1);
         CommandDispatcher dispatcher = new CommandDispatcher(
                 registry(command("x", run -> {
                     throw error;
                 }), command("ok", run -> 0)),
-                "x", null, Collections.emptyList(), Collections.emptyList(), received::add, 1);
+                "x", null, Collections.singletonList(oneLevel::load), Collections.emptyList(),
+                received::add, oneLevel);
 
         assertSame(error, assertThrows(AssertionError.class, () -> handle(dispatcher, "x")));
         assertEquals(1, errors.flushes);
@@ -277,6 +281,7 @@ class CommandDispatcherFailureTest {
     void aFailedInnerCallReachesTheOuterCommandAndTheDepthIsRestored() {
         IllegalStateException cause = new IllegalStateException(SECRET);
         List<DiwanException> caught = new ArrayList<>();
+        Settings twoLevels = depthOf(2);
         CommandDispatcher dispatcher = new CommandDispatcher(
                 registry(failing(cause), command("outer", run -> {
                     for (int i = 0; i < 3; i++) {
@@ -284,7 +289,8 @@ class CommandDispatcherFailureTest {
                     }
                     return 0;
                 })),
-                "x", null, Collections.emptyList(), Collections.emptyList(), null, 2);
+                "x", null, Collections.singletonList(twoLevels::load), Collections.emptyList(),
+                null, twoLevels);
 
         assertEquals(0, handle(dispatcher, "outer"));
 
@@ -424,6 +430,11 @@ class CommandDispatcherFailureTest {
         });
     }
 
+    private static Settings depthOf(int limit) {
+        return Settings.of(new MapConfigSource(ConfigValues.copyTree(Collections.singletonMap(
+                "console", Collections.singletonMap("max_call_depth", limit))), ""));
+    }
+
     private static CommandRegistry registry(Command... commands) {
         return CommandRegistry.of(Arrays.asList(commands), Collections.emptyMap());
     }
@@ -431,19 +442,20 @@ class CommandDispatcherFailureTest {
     private static CommandDispatcher dispatcher(
             Consumer<Throwable> receiver, Command... commands) {
         return new CommandDispatcher(registry(commands), "x", null, Collections.emptyList(),
-                Collections.emptyList(), receiver, LIMIT);
+                Collections.emptyList(), receiver, Settings.defaults());
     }
 
     private CommandDispatcher starting(StartStep step) {
         EndStep end = (words, status) -> ends.incrementAndGet();
         return new CommandDispatcher(registry(command("x", run -> 0)), "x", null,
-                Collections.singletonList(step), Collections.singletonList(end), null, LIMIT);
+                Collections.singletonList(step), Collections.singletonList(end), null,
+                Settings.defaults());
     }
 
     private static CommandDispatcher ending(
             Consumer<Throwable> receiver, EndStep... steps) {
         return new CommandDispatcher(registry(command("x", run -> 0)), "x", null,
-                Collections.emptyList(), Arrays.asList(steps), receiver, LIMIT);
+                Collections.emptyList(), Arrays.asList(steps), receiver, Settings.defaults());
     }
 
     private static List<LogRecord> logged(Runnable action) {

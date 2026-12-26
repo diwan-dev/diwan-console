@@ -29,7 +29,9 @@ class DiwanConsoleErrorCodeTest {
                         "diwan.console.UNKNOWN_COMMAND",
                         "diwan.console.CONTESTED_COMMAND",
                         "diwan.console.CALL_TOO_DEEP",
-                        "diwan.console.REENTRANT_BOOTSTRAP"),
+                        "diwan.console.REENTRANT_BOOTSTRAP",
+                        "diwan.console.NO_ANSWER",
+                        "diwan.console.INVALID_CONFIG"),
                 codes);
     }
 
@@ -50,6 +52,8 @@ class DiwanConsoleErrorCodeTest {
         assertEquals(ErrorKind.USAGE, DiwanConsoleErrorCode.CONTESTED_COMMAND.kind());
         assertEquals(ErrorKind.USAGE, DiwanConsoleErrorCode.CALL_TOO_DEEP.kind());
         assertEquals(ErrorKind.USAGE, DiwanConsoleErrorCode.REENTRANT_BOOTSTRAP.kind());
+        assertEquals(ErrorKind.USAGE, DiwanConsoleErrorCode.NO_ANSWER.kind());
+        assertEquals(ErrorKind.CONFIG, DiwanConsoleErrorCode.INVALID_CONFIG.kind());
     }
 
     @Test
@@ -75,6 +79,12 @@ class DiwanConsoleErrorCodeTest {
         assertEquals(
                 List.of(),
                 new ArrayList<>(DiwanConsoleErrorCode.REENTRANT_BOOTSTRAP.contextKeys()));
+        assertEquals(
+                List.of("command", "reason"),
+                new ArrayList<>(DiwanConsoleErrorCode.NO_ANSWER.contextKeys()));
+        assertEquals(
+                List.of("key"),
+                new ArrayList<>(DiwanConsoleErrorCode.INVALID_CONFIG.contextKeys()));
     }
 
     @Test

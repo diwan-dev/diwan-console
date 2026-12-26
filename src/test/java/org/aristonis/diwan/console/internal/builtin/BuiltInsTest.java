@@ -27,6 +27,7 @@ import org.aristonis.diwan.console.exception.DiwanConsoleContestedCommandExcepti
 import org.aristonis.diwan.console.exception.DiwanConsoleUnknownCommandException;
 import org.aristonis.diwan.console.input.Argument;
 import org.aristonis.diwan.console.input.Values;
+import org.aristonis.diwan.console.internal.config.Settings;
 import org.aristonis.diwan.console.internal.kernel.CommandDispatcher;
 import org.aristonis.diwan.console.internal.kernel.CommandRegistry;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class BuiltInsTest {
 
-    private static final int MAX_CALL_DEPTH = 16;
     private static final String TITLE = "shop 2.4.0";
 
     private final StringWriter output = new StringWriter();
@@ -303,7 +303,7 @@ class BuiltInsTest {
         BuiltIns builtIns = new BuiltIns("shop", "2.4.0", () -> made[0]);
         made[0] = CommandRegistry.of(Arrays.asList(commands), builtIns.commandsByName());
         return new CommandDispatcher(made[0], CommandDispatcher.LIST_NAME, builtIns,
-                Collections.emptyList(), Collections.emptyList(), null, MAX_CALL_DEPTH);
+                Collections.emptyList(), Collections.emptyList(), null, Settings.defaults());
     }
 
     private int handle(CommandDispatcher dispatcher, String... words) {

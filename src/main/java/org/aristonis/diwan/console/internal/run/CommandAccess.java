@@ -38,7 +38,7 @@ public final class CommandAccess {
          * @param command the name of the command
          * @param tokens the typed words, unmodifiable
          * @param values the values of the inputs
-         * @param context the writers, the level and the way to call
+         * @param context what the run sees of its frame, and the way to call
          * @return the new run
          */
         CommandRun create(String command, List<String> tokens, InputValues values,
@@ -73,7 +73,7 @@ public final class CommandAccess {
      * @param command the name of the command
      * @param tokens the typed words, unmodifiable, kept as given
      * @param values the values of the inputs
-     * @param context the writers, the level and the way to call
+     * @param context what the run sees of its frame, and the way to call
      * @return the new run
      */
     public static CommandRun newRun(String command, List<String> tokens, InputValues values,

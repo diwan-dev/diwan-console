@@ -66,7 +66,14 @@ class DiwanConsoleBadDefinitionExceptionTest {
                 "a default command is needed when the built-in commands are off");
         sentences.put(
                 BadDefinitionReason.DEFAULT_NOT_OFFERED,
-                "the default of input x is not one of its choices");
+                "the default of x is not one of its choices");
+        sentences.put(
+                BadDefinitionReason.BAD_CHOICE_LIST,
+                "x needs at least one choice, and for each a different label on one line,"
+                        + " without a comma when several can be chosen");
+        sentences.put(
+                BadDefinitionReason.QUESTION_NOT_ALLOWED,
+                "argument x is not required, so it cannot have a question");
         assertEquals(Set.of(BadDefinitionReason.values()), sentences.keySet());
 
         for (Map.Entry<BadDefinitionReason, String> entry : sentences.entrySet()) {

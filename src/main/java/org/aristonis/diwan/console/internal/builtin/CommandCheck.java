@@ -125,7 +125,9 @@ final class CommandCheck {
             return "";
         }
         try {
-            TokenReader.read(command.spec(), typed);
+            // A person could be asked there, so an example may leave such an argument out.
+            // The values are dropped, so any object answers.
+            TokenReader.read(command.spec(), typed, argument -> Boolean.TRUE);
             return "";
         } catch (DiwanConsoleWrongInputException refused) {
             return reasonOf(refused);

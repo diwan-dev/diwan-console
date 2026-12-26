@@ -1,7 +1,8 @@
 // --- about start ---
-// desc: Does the work of the console entry: start steps, lookup, depth, flags, failure lines,
-//   flush and end steps; not exported.
-// outline: CommandDispatcher (handle, call, commandNames, bootstrap, terminate)
+// desc: Does the work of the console entry: start steps, lookup, depth, flags, what a run
+//   carries, its stop, failure lines, flush and end steps; not exported.
+// outline: CommandDispatcher (handle, handleStoppable, call, commandNames, bootstrap,
+//   terminate, newRunStop, release, stop, requestStop)
 // --- about end ---
 package org.aristonis.diwan.console.internal.kernel;
 
@@ -11,20 +12,29 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import org.aristonis.diwan.console.Command;
 import org.aristonis.diwan.console.EndStep;
 import org.aristonis.diwan.console.StartStep;
 import org.aristonis.diwan.console.Verbosity;
+import org.aristonis.diwan.console.internal.config.Settings;
 import org.aristonis.diwan.console.internal.run.CommandRunner;
 import org.aristonis.diwan.console.internal.run.RunContext;
+import org.aristonis.diwan.console.internal.run.RunFrame;
+import org.aristonis.diwan.console.internal.stop.KernelStop;
+import org.aristonis.diwan.console.internal.stop.RunStop;
 import org.aristonis.diwan.console.internal.token.RunFlags;
+import org.aristonis.diwan.console.terminal.Terminal;
 
 /**
  * Runs commands by name with the rules of {@code ConsoleKernel}; the public kernel hands every
  * method of that contract to one object of this class.
  *
- * <p>Thread safety: safe to share. Nothing of a run is kept in a field; the nesting level and the
- * terminate mark belong to the thread.
+ * <p>Only a run at a terminal gets colour and can ask; a run with writers, or from code, is plain.
+ * A command and the commands it calls share one stop.
+ *
+ * <p>Thread safety: safe to share. The only state of a run kept in a field is its stop, until it
+ * is released; the nesting level and the terminate mark belong to the thread.
  */
 public final class CommandDispatcher {
 
@@ -41,7 +51,8 @@ public final class CommandDispatcher {
     private final Bootstrap bootstrap;
     private final List<EndStep> endSteps;
     private final Failures failures;
-    private final int maxCallDepth;
+    private final Settings settings;
+    private final KernelStop kernelStop;
     private final CallDepth depth = new CallDepth();
 
     /**
@@ -54,9 +65,10 @@ public final class CommandDispatcher {
      * @param startSteps the steps that prepare the application, in the order they run
      * @param endSteps the steps that end a command-line run, in the order they run
      * @param receiver the receiver of causes, or {@code null} for none
-     * @param maxCallDepth the number of nested levels allowed, at least 1
-     * @throws NullPointerException if {@code registry}, {@code defaultCommand}, a list or a step
-     *     is {@code null}
+     * @param settings the settings, read at each use and never loaded here: loading them belongs
+     *     to a start step
+     * @throws NullPointerException if {@code registry}, {@code defaultCommand}, a list, a step
+     *     or {@code settings} is {@code null}
      */
     public CommandDispatcher(
             CommandRegistry registry,
@@ -65,7 +77,7 @@ public final class CommandDispatcher {
             List<StartStep> startSteps,
             List<EndStep> endSteps,
             Consumer<? super Throwable> receiver,
-            int maxCallDepth) {
+            Settings settings) {
         this.registry = Objects.requireNonNull(registry, "registry");
         this.defaultCommand = Objects.requireNonNull(defaultCommand, "defaultCommand");
         this.screens = screens;
@@ -73,7 +85,8 @@ public final class CommandDispatcher {
         this.endSteps = new ArrayList<>(Objects.requireNonNull(endSteps, "endSteps"));
         this.endSteps.forEach(step -> Objects.requireNonNull(step, "step"));
         this.failures = new Failures(receiver);
-        this.maxCallDepth = maxCallDepth;
+        this.settings = Objects.requireNonNull(settings, "settings");
+        this.kernelStop = new KernelStop(failures::reportOrLog);
     }
 
     /**
@@ -85,28 +98,55 @@ public final class CommandDispatcher {
      * @param errors the writer for the failure line, warnings and errors
      * @return the status from 0 to 255; 1 for any exception
      * @throws NullPointerException if an argument or a word is {@code null}
-     * @throws Error the {@code Error} of a start step, a command or a writer
+     * @throws Error the {@code Error} of a start step, a command, a writer or a cleanup
      */
     public int handle(List<String> arguments, PrintWriter output, PrintWriter errors) {
-        boolean outermost = !depth.isInside();
-        // Before the checks: a refused run must not leave the mark of an earlier one behind.
-        if (outermost) {
-            depth.clearMark();
-        }
+        boolean outermost = startHandle();
         requireWriters(output, errors);
         List<String> words = copyOf(arguments);
-        Integer status;
-        try {
-            status = statusOrReport(words, output, errors, outermost);
-        } catch (Error passing) {
-            Failures.runWhileErrorPasses(() -> flushAfterFailure(output, errors));
-            throw passing;
-        }
-        if (status == null) {
-            flushAfterFailure(output, errors);
-            return FAILURE_STATUS;
-        }
-        return flushAfterSuccess(status, output, errors);
+        return handleWithOwnStop(
+                words, stop -> RunFrame.plain(output, errors, Verbosity.NORMAL, stop), outermost);
+    }
+
+    /**
+     * Runs the command line like the form with two writers, over the writers of a terminal, so
+     * that the run can ask and takes the colour the terminal gives. The terminal is read before
+     * the start steps, each of its writers and colour answers once.
+     *
+     * @param arguments the words, command name first; empty for the default command
+     * @param terminal the terminal of the run
+     * @return the status from 0 to 255; 1 for any exception of the run
+     * @throws NullPointerException if an argument, a word or a writer of {@code terminal} is
+     *     {@code null}
+     * @throws RuntimeException what {@code terminal} throws while it is read, unchanged
+     * @throws Error the {@code Error} of a start step, a command, a writer or a cleanup
+     */
+    public int handle(List<String> arguments, Terminal terminal) {
+        boolean outermost = startHandle();
+        Function<RunStop, RunFrame> frame = readTerminal(terminal);
+        List<String> words = copyOf(arguments);
+        return handleWithOwnStop(words, frame, outermost);
+    }
+
+    /**
+     * Runs the command line like {@link #handle(List, Terminal)} with a stop that the caller
+     * made, so that it can reach this run alone. The stop is not released.
+     *
+     * @param arguments the words, command name first; empty for the default command
+     * @param terminal the terminal of the run
+     * @param stop a stop from {@link #newRunStop()}
+     * @return the status from 0 to 255; 1 for any exception of the run
+     * @throws NullPointerException if an argument, a word or a writer of {@code terminal} is
+     *     {@code null}
+     * @throws RuntimeException what {@code terminal} throws while it is read, unchanged
+     * @throws Error the {@code Error} of a start step, a command, a writer or a cleanup
+     */
+    public int handleStoppable(List<String> arguments, Terminal terminal, RunStop stop) {
+        boolean outermost = startHandle();
+        Objects.requireNonNull(stop, "stop");
+        Function<RunStop, RunFrame> frame = readTerminal(terminal);
+        List<String> words = copyOf(arguments);
+        return handleFrame(words, frame.apply(stop), outermost);
     }
 
     /**
@@ -120,11 +160,18 @@ public final class CommandDispatcher {
      * @throws NullPointerException if an argument or a word is {@code null}
      * @throws org.aristonis.diwan.contracts.error.DiwanException if the start steps, the command
      *     or a flush fail, or the command cannot be run
-     * @throws Error the {@code Error} of a start step, a command or a writer
+     * @throws Error the {@code Error} of a start step, a command, a writer or a cleanup
      */
     public int call(
             String command, List<String> arguments, PrintWriter output, PrintWriter errors) {
-        return callAt(command, arguments, output, errors, Verbosity.NORMAL);
+        Objects.requireNonNull(command, "command");
+        RunStop stop = kernelStop.newRun();
+        try {
+            return callAt(command, arguments,
+                    RunFrame.plain(output, errors, Verbosity.NORMAL, stop));
+        } finally {
+            kernelStop.release(stop);
+        }
     }
 
     /**
@@ -177,9 +224,94 @@ public final class CommandDispatcher {
         }
     }
 
+    /**
+     * Creates the stop of one outermost run, for {@link #handleStoppable}. The caller releases it.
+     *
+     * @return the stop, already requested when this kernel is
+     */
+    public RunStop newRunStop() {
+        return kernelStop.newRun();
+    }
+
+    /**
+     * Forgets the stop of a run that has ended.
+     *
+     * @param stop a stop from {@link #newRunStop()}
+     * @throws NullPointerException if {@code stop} is {@code null}
+     */
+    public void release(RunStop stop) {
+        kernelStop.release(stop);
+    }
+
+    /**
+     * Returns the stop of this kernel.
+     *
+     * @return the stop that reaches every live run
+     */
+    public KernelStop stop() {
+        return kernelStop;
+    }
+
+    /**
+     * Requests the stop of every live and every later run, and runs the pending cleanups on this
+     * thread.
+     *
+     * @throws Error the first {@code Error} of a cleanup, after the others ran
+     */
+    public void requestStop() {
+        kernelStop.request();
+    }
+
+    private boolean startHandle() {
+        boolean outermost = !depth.isInside();
+        // Before the checks: a refused run must not leave the mark of an earlier one behind.
+        if (outermost) {
+            depth.clearMark();
+        }
+        return outermost;
+    }
+
+    // All that can refuse the terminal happens here; only the stop is left for the frame.
+    private Function<RunStop, RunFrame> readTerminal(Terminal terminal) {
+        Objects.requireNonNull(terminal, "terminal");
+        PrintWriter output = terminal.output();
+        PrintWriter errors = terminal.errors();
+        requireWriters(output, errors);
+        boolean colorOutput = terminal.isColorOutput();
+        boolean colorErrors = terminal.isColorErrors();
+        return stop -> RunFrame.atTerminal(terminal, output, errors, colorOutput, colorErrors,
+                settings::questionTries, stop);
+    }
+
+    private int handleWithOwnStop(
+            List<String> words, Function<RunStop, RunFrame> frame, boolean outermost) {
+        RunStop stop = kernelStop.newRun();
+        try {
+            return handleFrame(words, frame.apply(stop), outermost);
+        } finally {
+            kernelStop.release(stop);
+        }
+    }
+
+    private int handleFrame(List<String> words, RunFrame frame, boolean outermost) {
+        PrintWriter output = frame.output();
+        PrintWriter errors = frame.errors();
+        Integer status;
+        try {
+            status = statusOrReport(words, frame, outermost);
+        } catch (Error passing) {
+            Failures.runWhileErrorPasses(() -> flushAfterFailure(output, errors));
+            throw passing;
+        }
+        if (status == null) {
+            flushAfterFailure(output, errors);
+            return FAILURE_STATUS;
+        }
+        return flushAfterSuccess(status, output, errors);
+    }
+
     // Null stands for a run that failed and has its line.
-    private Integer statusOrReport(
-            List<String> words, PrintWriter output, PrintWriter errors, boolean outermost) {
+    private Integer statusOrReport(List<String> words, RunFrame frame, boolean outermost) {
         try {
             bootstrap.run();
             // After the start steps, so that a failed start runs no end step.
@@ -189,25 +321,27 @@ public final class CommandDispatcher {
             boolean isEmpty = words.isEmpty();
             String name = isEmpty ? defaultCommand : words.get(0);
             List<String> rest = isEmpty ? words : words.subList(1, words.size());
-            return run(name, rest, output, errors, Verbosity.NORMAL);
+            return run(name, rest, frame);
         } catch (Exception failure) {
             keepInterrupt(failure);
-            failures.writeLine(failure, errors);
+            failures.writeLine(failure, frame.errors());
             failures.report(failure);
             return null;
         }
     }
 
-    // Also the way of a call from inside a command, at the level of that command.
-    private int callAt(String command, List<String> arguments, PrintWriter output,
-            PrintWriter errors, Verbosity outer) {
+    // Also the way of a call from inside a command, with the frame of that command. The stop of
+    // the frame is released by whoever made it, never here.
+    private int callAt(String command, List<String> arguments, RunFrame frame) {
         Objects.requireNonNull(command, "command");
-        requireWriters(output, errors);
+        Objects.requireNonNull(frame, "frame");
         List<String> words = copyOf(arguments);
+        PrintWriter output = frame.output();
+        PrintWriter errors = frame.errors();
         int status;
         try {
             bootstrap.run();
-            status = run(command, words, output, errors, outer);
+            status = run(command, words, frame);
         } catch (Exception failure) {
             keepInterrupt(failure);
             flushAfterFailure(output, errors);
@@ -224,27 +358,61 @@ public final class CommandDispatcher {
         return status;
     }
 
-    private int run(String name, List<String> words, PrintWriter output, PrintWriter errors,
-            Verbosity outer) throws Exception {
+    private int run(String name, List<String> words, RunFrame outer) throws Exception {
         Command command = registry.find(name);
         // The name was found, so it is a registered one and safe to show.
-        depth.enter(name, maxCallDepth);
+        depth.enter(name, settings.maxCallDepth());
         try {
             RunFlags flags = RunFlags.of(words);
-            RunContext context =
-                    new RunContext(output, errors, flags.level(outer), this::callAt);
-            if (screens != null && flags.isHelp()) {
-                screens.help(command, context.output());
-                return SUCCESS_STATUS;
+            RunFrame frame = outer.at(flags.level(outer.level()));
+            if (flags.isNoInteraction()) {
+                frame = frame.withoutAsking();
             }
-            if (screens != null && flags.isVersion()) {
-                screens.version(context.output());
-                return SUCCESS_STATUS;
-            }
-            return CommandRunner.run(command, words, context);
+            return runAndClose(command, words, flags, new RunContext(frame, this::callAt));
         } finally {
             depth.leave();
         }
+    }
+
+    private int runAndClose(Command command, List<String> words, RunFlags flags,
+            RunContext context) throws Exception {
+        int status;
+        try {
+            status = screenOrCommand(command, words, flags, context);
+        } catch (Exception failure) {
+            closeAfterFailure(context, failure);
+            throw failure;
+        } catch (Throwable passing) {
+            // An Error of a cleanup must not replace the one that is on its way.
+            Failures.runWhileErrorPasses(context::close);
+            throw passing;
+        }
+        context.close();
+        return status;
+    }
+
+    // An Error of a cleanup passes, so the failure of the command leaves its trace here.
+    private void closeAfterFailure(RunContext context, Exception failure) {
+        try {
+            context.close();
+        } catch (Error serious) {
+            keepInterrupt(failure);
+            Failures.runWhileErrorPasses(() -> failures.reportOrLog(failure));
+            throw serious;
+        }
+    }
+
+    private int screenOrCommand(Command command, List<String> words, RunFlags flags,
+            RunContext context) throws Exception {
+        if (screens != null && flags.isHelp()) {
+            screens.help(command, context.output());
+            return SUCCESS_STATUS;
+        }
+        if (screens != null && flags.isVersion()) {
+            screens.version(context.output());
+            return SUCCESS_STATUS;
+        }
+        return CommandRunner.run(command, words, context);
     }
 
     private int flushAfterSuccess(int status, PrintWriter output, PrintWriter errors) {

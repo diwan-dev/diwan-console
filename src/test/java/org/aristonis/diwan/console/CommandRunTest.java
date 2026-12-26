@@ -1,7 +1,8 @@
 // --- about start ---
 // desc: Tests what a command body sees of its run: values, words, writers, level, calls and
-//   the way to stop.
-// outline: CommandRunTest, runOf, emptyRun, contextOf, nesting, writingBoth, meet
+//   the way to stop, status lines, questions and the stop of the run.
+// outline: CommandRunTest, runOf, emptyRun, stoppable, contextOf, nesting,
+//   writingBoth, meet
 // --- about end ---
 package org.aristonis.diwan.console;
 
@@ -14,6 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -29,6 +31,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import org.aristonis.diwan.console.exception.BadDefinitionReason;
 import org.aristonis.diwan.console.exception.DiwanConsoleBadDefinitionException;
 import org.aristonis.diwan.console.exception.DiwanConsoleCommandFailedException;
@@ -38,9 +41,13 @@ import org.aristonis.diwan.console.input.Values;
 import org.aristonis.diwan.console.internal.run.CommandAccess;
 import org.aristonis.diwan.console.internal.run.CommandRunner;
 import org.aristonis.diwan.console.internal.run.RunContext;
+import org.aristonis.diwan.console.internal.run.RunFrame;
 import org.aristonis.diwan.console.internal.run.TestRuns;
+import org.aristonis.diwan.console.internal.stop.RunStop;
 import org.aristonis.diwan.console.internal.token.InputValues;
 import org.aristonis.diwan.console.internal.token.RunFlags;
+import org.aristonis.diwan.console.terminal.ScriptedTerminal;
+import org.aristonis.diwan.console.terminal.Terminal;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -165,7 +172,8 @@ class CommandRunTest {
 
     @Test
     void oneWriterForBothKeepsTheOrder() throws Exception {
-        RunContext context = new RunContext(output, output, Verbosity.NORMAL, nesting());
+        RunContext context = new RunContext(
+                RunFrame.plain(output, output, Verbosity.NORMAL, TestRuns.stop()), nesting());
 
         CommandRunner.run(writingBoth(), Collections.<String>emptyList(), context);
 
@@ -261,8 +269,10 @@ class CommandRunTest {
         });
         StringWriter quietOutput = new StringWriter();
         StringWriter quietErrors = new StringWriter();
-        RunContext quiet = new RunContext(new PrintWriter(quietOutput),
-                new PrintWriter(quietErrors), Verbosity.QUIET, nesting());
+        RunContext quiet = new RunContext(
+                RunFrame.plain(new PrintWriter(quietOutput), new PrintWriter(quietErrors),
+                        Verbosity.QUIET, TestRuns.stop()),
+                nesting());
         RunContext verbose = contextOf(Verbosity.VERBOSE, nesting());
         ExecutorService executor = Executors.newFixedThreadPool(2);
 
@@ -335,8 +345,8 @@ class CommandRunTest {
     @Test
     void aQuietRunHandsItsRealWriterToTheCalledCommand() throws Exception {
         List<Object> received = new ArrayList<>();
-        RunContext.Caller recording = (command, arguments, out, err, level) -> {
-            received.addAll(Arrays.asList(out, err, level));
+        RunContext.Caller recording = (command, arguments, frame) -> {
+            received.addAll(Arrays.asList(frame.output(), frame.errors(), frame.level()));
             return 0;
         };
         Command outer = Command.of(CommandSpec.of("deploy"), run -> run.call("cache:clear"));
@@ -380,7 +390,7 @@ class CommandRunTest {
     @Test
     void theWordsOfACallAreCopiedAndReadOnly() {
         List<List<String>> received = new ArrayList<>();
-        RunContext.Caller recording = (command, arguments, out, err, level) -> {
+        RunContext.Caller recording = (command, arguments, frame) -> {
             received.add(arguments);
             return 0;
         };
@@ -404,7 +414,7 @@ class CommandRunTest {
     void aNullCommandArrayOrWordIsRefusedBeforeTheCall() {
         AtomicInteger calls = new AtomicInteger();
         RunContext.Caller counting =
-                (command, arguments, out, err, level) -> calls.incrementAndGet();
+                (command, arguments, frame) -> calls.incrementAndGet();
         CommandRun run = CommandAccess.newRun("migrate", Collections.<String>emptyList(),
                 new InputValues(new HashMap<Input<?>, Object>()),
                 contextOf(Verbosity.NORMAL, counting));
@@ -425,7 +435,7 @@ class CommandRunTest {
     void whatTheCalledCommandThrowsPassesUnchanged() {
         AssertionError error = new AssertionError("inner");
         IllegalStateException exception = new IllegalStateException("inner");
-        RunContext.Caller failing = (command, arguments, out, err, level) -> {
+        RunContext.Caller failing = (command, arguments, frame) -> {
             if (command.equals("error")) {
                 throw error;
             }
@@ -443,24 +453,209 @@ class CommandRunTest {
                 assertThrows(IllegalStateException.class, () -> run.callSilently("exception")));
     }
 
+    @Test
+    void statusLinesAndTablesGoToTheWritersOfTheRun() throws Exception {
+        Command command = Command.of(CommandSpec.of("report"), run -> {
+            run.styled().info("done");
+            run.styled().error("broken");
+            return 0;
+        });
+
+        CommandRunner.run(command, Collections.<String>emptyList(),
+                contextOf(Verbosity.NORMAL, nesting()));
+
+        assertEquals("done" + System.lineSeparator(), outputText.toString());
+        assertEquals("broken" + System.lineSeparator(), errorText.toString());
+    }
+
+    @Test
+    void statusLinesTakeTheColourOfTheirOwnWriter() throws Exception {
+        Command command = Command.of(CommandSpec.of("report"), run -> {
+            run.styled().info("done");
+            run.styled().warn("careful");
+            return 0;
+        });
+        RunContext context = new RunContext(
+                RunFrame.atTerminal(Terminal.scripted(), output, errors, true, false,
+                        () -> 3, TestRuns.stop()),
+                nesting());
+
+        CommandRunner.run(command, Collections.<String>emptyList(), context);
+
+        assertEquals("\u001B[32mdone\u001B[0m" + System.lineSeparator(), outputText.toString());
+        assertEquals("careful" + System.lineSeparator(), errorText.toString());
+    }
+
+    @Test
+    void aQuietRunDropsInfoAndTablesAndKeepsWarnings() throws Exception {
+        Command command = Command.of(CommandSpec.of("report"), run -> {
+            run.styled().info("done");
+            run.styled().table(Arrays.asList("id"), Arrays.asList(Arrays.asList(1)));
+            run.styled().warn("careful");
+            return 0;
+        });
+
+        CommandRunner.run(command, Collections.<String>emptyList(),
+                contextOf(Verbosity.QUIET, nesting()));
+
+        assertEquals("", outputText.toString());
+        assertEquals("careful" + System.lineSeparator(), errorText.toString());
+    }
+
+    @Test
+    void askingAsksAtTheTerminalOfTheRun() throws Exception {
+        ScriptedTerminal terminal = Terminal.scripted("ann");
+        AtomicReference<String> answer = new AtomicReference<>();
+        Command command = Command.of(CommandSpec.of("greet"), run -> {
+            answer.set(run.ask().text("Name?"));
+            return 0;
+        });
+        RunContext context = new RunContext(
+                RunFrame.atTerminal(terminal, output, errors, false, false,
+                        () -> 3, TestRuns.stop()),
+                nesting());
+
+        CommandRunner.run(command, Collections.<String>emptyList(), context);
+
+        assertEquals("ann", answer.get());
+        assertEquals(Collections.singletonList("Name? "), terminal.questions());
+    }
+
+    @Test
+    void aMissingArgumentWithAQuestionIsAskedBeforeTheBody() throws Exception {
+        Argument<String> user =
+                Argument.required("user", Values.text()).askWhenMissing("Which user?");
+        ScriptedTerminal terminal = Terminal.scripted("ann");
+        AtomicReference<String> seen = new AtomicReference<>();
+        Command command = Command.of(CommandSpec.of("greet").input(user), run -> {
+            seen.set(run.get(user));
+            return 0;
+        });
+        RunContext context = new RunContext(
+                RunFrame.atTerminal(terminal, output, errors, false, false,
+                        () -> 3, TestRuns.stop()),
+                nesting());
+
+        CommandRunner.run(command, Collections.<String>emptyList(), context);
+
+        assertEquals("ann", seen.get());
+        assertEquals(Collections.singletonList("Which user? "), terminal.questions());
+    }
+
+    @Test
+    void stylingAndAskingDoNotMakeTheRunTakePartInTheStop() {
+        RunStop stop = TestRuns.stop();
+        CommandRun run = stoppable(stop);
+
+        run.styled();
+        run.ask();
+
+        assertFalse(stop.isTakingPart());
+    }
+
+    @Test
+    void eachStopMethodMakesTheRunTakePart() throws Exception {
+        RunStop asked = TestRuns.stop();
+        RunStop waited = TestRuns.stop();
+        RunStop registered = TestRuns.stop();
+
+        stoppable(asked).isStopRequested();
+        stoppable(waited).awaitStop(Duration.ZERO);
+        stoppable(registered).onStop(() -> { });
+
+        assertTrue(asked.isTakingPart());
+        assertTrue(waited.isTakingPart());
+        assertTrue(registered.isTakingPart());
+    }
+
+    @Test
+    void theStopMethodsSeeARequestedStop() throws Exception {
+        RunStop stop = TestRuns.stop();
+        CommandRun run = stoppable(stop);
+        assertFalse(run.isStopRequested());
+        assertFalse(run.awaitStop(Duration.ZERO));
+
+        stop.request();
+
+        assertTrue(run.isStopRequested());
+        assertTrue(run.awaitStop(Duration.ofSeconds(TIMEOUT_SECONDS)));
+    }
+
+    @Test
+    void cleanupsRunNewestFirstAndOneRegisteredAfterTheStopRunsAtOnce() {
+        RunStop stop = TestRuns.stop();
+        CommandRun run = stoppable(stop);
+        List<String> ran = new ArrayList<>();
+        run.onStop(() -> ran.add("first"));
+        run.onStop(() -> ran.add("second"));
+
+        stop.request();
+        run.onStop(() -> ran.add("late"));
+
+        assertEquals(Arrays.asList("second", "first", "late"), ran);
+    }
+
+    @Test
+    void theStopMethodsRefuseNull() {
+        CommandRun run = stoppable(TestRuns.stop());
+
+        assertThrows(NullPointerException.class, () -> run.awaitStop(null));
+        assertThrows(NullPointerException.class, () -> run.onStop(null));
+    }
+
+    @Test
+    void aStopDuringACalledCommandReachesBothCleanupsOnce() throws Exception {
+        List<String> ran = new ArrayList<>();
+        AtomicBoolean seen = new AtomicBoolean();
+        RunStop stop = TestRuns.stop();
+        Command inner = Command.of(CommandSpec.of("cache:clear"), run -> {
+            run.onStop(() -> ran.add("inner"));
+            stop.request();
+            seen.set(run.isStopRequested());
+            return 0;
+        });
+        Command outer = Command.of(CommandSpec.of("deploy"), run -> {
+            run.onStop(() -> ran.add("outer"));
+            return run.call("cache:clear");
+        });
+        RunContext context = new RunContext(
+                RunFrame.plain(output, errors, Verbosity.NORMAL, stop), nesting(inner));
+
+        CommandRunner.run(outer, Collections.<String>emptyList(), context);
+
+        assertTrue(seen.get());
+        assertEquals(Arrays.asList("inner", "outer"), ran);
+    }
+
+    private CommandRun stoppable(RunStop stop) {
+        // Making a command installs the way to a new run.
+        Command.of(CommandSpec.of("migrate"), run -> 0);
+        return CommandAccess.newRun("migrate", Collections.<String>emptyList(),
+                new InputValues(new HashMap<Input<?>, Object>()),
+                new RunContext(
+                        RunFrame.plain(output, errors, Verbosity.NORMAL, stop), nesting()));
+    }
+
     private RunContext contextOf(Verbosity level, RunContext.Caller caller) {
-        return new RunContext(output, errors, level, caller);
+        return new RunContext(
+                RunFrame.plain(output, errors, level, TestRuns.stop()), caller);
     }
 
     /** A caller that runs the given commands by name, with the level rule of a real run. */
     private static RunContext.Caller nesting(Command... commands) {
         return new RunContext.Caller() {
             @Override
-            public int call(String name, List<String> arguments, PrintWriter out,
-                    PrintWriter err, Verbosity outer) {
-                Verbosity level = RunFlags.of(arguments).level(outer);
+            public int call(String name, List<String> arguments, RunFrame outer) {
+                RunFrame frame = outer.at(RunFlags.of(arguments).level(outer.level()));
                 for (Command command : commands) {
                     if (command.spec().name().equals(name)) {
+                        RunContext context = new RunContext(frame, this);
                         try {
-                            return CommandRunner.run(command, arguments,
-                                    new RunContext(out, err, level, this));
+                            return CommandRunner.run(command, arguments, context);
                         } catch (Exception failure) {
                             throw new AssertionError(failure);
+                        } finally {
+                            context.close();
                         }
                     }
                 }

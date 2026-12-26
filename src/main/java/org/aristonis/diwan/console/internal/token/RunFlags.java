@@ -1,6 +1,8 @@
 // --- about start ---
-// desc: The help, version and verbosity flags among the words of a run; not exported.
-// outline: RunFlags, HELP_WORDS, VERSION_WORDS, of, isHelp, isVersion, level, isLevelWord
+// desc: The help, version, verbosity and no-interaction flags among the words of a run; not
+//   exported.
+// outline: RunFlags, HELP_WORDS, VERSION_WORDS, of, isHelp, isVersion, isNoInteraction, level,
+//   isRunWord
 // --- about end ---
 package org.aristonis.diwan.console.internal.token;
 
@@ -26,16 +28,21 @@ public final class RunFlags {
     public static final List<String> VERSION_WORDS =
             Collections.unmodifiableList(Arrays.asList("--version", "-V"));
 
+    private static final List<String> NO_INTERACTION_WORDS =
+            Collections.unmodifiableList(Arrays.asList("--no-interaction", "-n"));
+
     private static final String END_OF_OPTIONS = "--";
 
     private final boolean help;
     private final boolean version;
+    private final boolean noInteraction;
     // Null when no word chooses a level, so that the outer level applies.
     private final Verbosity own;
 
-    private RunFlags(boolean help, boolean version, Verbosity own) {
+    private RunFlags(boolean help, boolean version, boolean noInteraction, Verbosity own) {
         this.help = help;
         this.version = version;
+        this.noInteraction = noInteraction;
         this.own = own;
     }
 
@@ -50,6 +57,7 @@ public final class RunFlags {
     public static RunFlags of(List<String> tokens) {
         boolean help = false;
         boolean version = false;
+        boolean noInteraction = false;
         Verbosity own = null;
         for (String token : tokens) {
             String word = Objects.requireNonNull(token, "token");
@@ -58,9 +66,10 @@ public final class RunFlags {
             }
             help |= HELP_WORDS.contains(word);
             version |= VERSION_WORDS.contains(word);
+            noInteraction |= NO_INTERACTION_WORDS.contains(word);
             own = strongest(own, levelOf(word));
         }
-        return new RunFlags(help, version, own);
+        return new RunFlags(help, version, noInteraction, own);
     }
 
     /**
@@ -83,6 +92,15 @@ public final class RunFlags {
     }
 
     /**
+     * Tells whether the words forbid asking a question.
+     *
+     * @return {@code true} if {@code -n} or {@code --no-interaction} was found
+     */
+    public boolean isNoInteraction() {
+        return noInteraction;
+    }
+
+    /**
      * Returns the level of the run. A quiet outer level stays quiet, so that a command called
      * from a quiet run cannot write results again.
      *
@@ -99,8 +117,9 @@ public final class RunFlags {
         return own;
     }
 
-    static boolean isLevelWord(String word) {
-        return levelOf(word) != null;
+    // A run word is for the run as a whole, so it is never an input of the command.
+    static boolean isRunWord(String word) {
+        return levelOf(word) != null || NO_INTERACTION_WORDS.contains(word);
     }
 
     private static Verbosity levelOf(String word) {

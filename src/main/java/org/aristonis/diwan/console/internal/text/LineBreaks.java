@@ -1,6 +1,6 @@
 // --- about start ---
 // desc: What counts as a line break in a text of a developer, for the texts printed on lines.
-// outline: LineBreaks, oneLine, lines
+// outline: LineBreaks, oneLine, lines, allLines
 // --- about end ---
 package org.aristonis.diwan.console.internal.text;
 
@@ -48,5 +48,18 @@ public final class LineBreaks {
     public static List<String> lines(String text) {
         Objects.requireNonNull(text, "text");
         return Collections.unmodifiableList(Arrays.asList(LINE_BREAK.split(text)));
+    }
+
+    /**
+     * Splits a text into all of its lines.
+     *
+     * @param text the text
+     * @return the lines without their breaks, empty lines at the end kept, so a break at the end
+     *     gives an empty last line and an empty text gives one empty line; an unmodifiable list
+     * @throws NullPointerException if {@code text} is {@code null}
+     */
+    public static List<String> allLines(String text) {
+        Objects.requireNonNull(text, "text");
+        return Collections.unmodifiableList(Arrays.asList(LINE_BREAK.split(text, -1)));
     }
 }

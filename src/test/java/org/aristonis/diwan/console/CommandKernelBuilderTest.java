@@ -13,12 +13,16 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.aristonis.diwan.console.config.ConsoleConfigFile;
 import org.aristonis.diwan.console.exception.BadDefinitionReason;
 import org.aristonis.diwan.console.exception.DiwanConsoleBadDefinitionException;
 import org.aristonis.diwan.console.input.Argument;
 import org.aristonis.diwan.console.input.Values;
+import org.aristonis.diwan.console.internal.config.MapConfigSource;
+import org.aristonis.diwan.contracts.config.ConfigSource;
 import org.junit.jupiter.api.Test;
 
 class CommandKernelBuilderTest {
@@ -50,6 +54,11 @@ class CommandKernelBuilderTest {
         assertThrows(NullPointerException.class, () -> builder.atBootstrap(null));
         assertThrows(NullPointerException.class, () -> builder.atTerminate(null));
         assertThrows(NullPointerException.class, () -> builder.onFailure(null));
+        ConfigSource config = new MapConfigSource(Collections.emptyMap(), "");
+        assertThrows(NullPointerException.class, () -> builder.config(null));
+        assertThrows(NullPointerException.class, () -> builder.config(null, config));
+        assertThrows(NullPointerException.class,
+                () -> builder.config(new ConsoleConfigFile(), null));
         CommandKernel kernel = builder.withoutBuiltIns()
                 .add(counting("b", new AtomicInteger()))
                 .defaultCommand("b")
@@ -68,6 +77,9 @@ class CommandKernelBuilderTest {
         assertSame(builder, builder.atTerminate((words, status) -> { }));
         assertSame(builder, builder.onFailure(failure -> { }));
         assertSame(builder, builder.withoutBuiltIns());
+        ConfigSource config = new MapConfigSource(Collections.emptyMap(), "");
+        assertSame(builder, builder.config(config));
+        assertSame(builder, builder.config(new ConsoleConfigFile(), config));
     }
 
     @Test

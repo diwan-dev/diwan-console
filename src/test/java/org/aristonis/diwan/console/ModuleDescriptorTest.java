@@ -22,6 +22,8 @@ class ModuleDescriptorTest {
     private static final String MODULE_NAME = "org.aristonis.diwan.console";
     private static final String INPUT_PACKAGE = MODULE_NAME + ".input";
     private static final String EXCEPTION_PACKAGE = MODULE_NAME + ".exception";
+    private static final String TERMINAL_PACKAGE = MODULE_NAME + ".terminal";
+    private static final String CONFIG_PACKAGE = MODULE_NAME + ".config";
     private static final String INTERNAL_PACKAGE = MODULE_NAME + ".internal";
     private static final String DESCRIPTOR_FILE = "module-info.class";
     private static final String JAVA_BASE_MODULE = "java.base";
@@ -38,7 +40,7 @@ class ModuleDescriptorTest {
     }
 
     @Test
-    void moduleExportsOnlyTheThreePublicPackagesUnqualified() throws Exception {
+    void moduleExportsOnlyTheFivePublicPackagesUnqualified() throws Exception {
         ModuleDescriptor descriptor = readOwnDescriptor();
 
         Set<ModuleDescriptor.Exports> exports = descriptor.exports();
@@ -46,7 +48,8 @@ class ModuleDescriptorTest {
                 .map(ModuleDescriptor.Exports::source)
                 .collect(Collectors.toSet());
 
-        assertEquals(Set.of(MODULE_NAME, INPUT_PACKAGE, EXCEPTION_PACKAGE), exported);
+        assertEquals(Set.of(MODULE_NAME, INPUT_PACKAGE, EXCEPTION_PACKAGE, TERMINAL_PACKAGE,
+                CONFIG_PACKAGE), exported);
         assertTrue(exported.stream().noneMatch(name -> name.startsWith(INTERNAL_PACKAGE)));
         assertTrue(exports.stream().noneMatch(ModuleDescriptor.Exports::isQualified));
     }

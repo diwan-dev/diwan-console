@@ -12,7 +12,7 @@ Skills:
 
 | Skill | Use it when |
 |---|---|
-| `diwan-console-usage` | Defining a command (`Command`, `CommandSpec`), declaring arguments and options, running commands with `CommandKernel` from a command line or from code, writing output with quiet and verbose, and handling the console errors. |
+| `diwan-console-usage` | Writing `main` with `ConsoleMain`, defining commands and inputs, running them with `CommandKernel`, status lines and tables, asking the user, stopping on Ctrl+C, testing with `Terminal.scripted`, settings with `ConsoleConfigFile`, and handling the console errors. |
 | `diwan-console-report-issue` | Filing a bug against Diwan Console. |
 
 The skill names start with `diwan-console-` so they sit next to the skills of other Diwan packages
