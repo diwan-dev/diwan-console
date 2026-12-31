@@ -9,3 +9,4 @@ diwan.console.CALL_TOO_DEEP USAGE command,limit
 diwan.console.REENTRANT_BOOTSTRAP USAGE -
 diwan.console.NO_ANSWER USAGE command,reason
 diwan.console.INVALID_CONFIG CONFIG key
+diwan.console.HOOK_MISUSE USAGE command

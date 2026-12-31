@@ -1,6 +1,6 @@
 // --- about start ---
 // desc: Tests whole runs through CommandRunner: values read, refused words, exit status, failing
-//   by hand, the copy of the words and what passes through unchanged.
+//   by hand, the copy of the words, the step around the body and what passes through unchanged.
 // outline: CommandRunnerTest, Shade, needsId, assertWrongInput
 // --- about end ---
 package org.aristonis.diwan.console.internal.run;
@@ -330,6 +330,36 @@ class CommandRunnerTest {
                 NullPointerException.class,
                 () -> CommandRunner.run(command, Arrays.asList("1"), null));
         assertEquals(0, calls.get());
+    }
+
+    @Test
+    void theStepAroundTheBodyIsCalledOnlyWhenTheWordsAreAccepted() throws Exception {
+        AtomicInteger steps = new AtomicInteger();
+        AtomicInteger calls = new AtomicInteger();
+        Command command = needsId(calls);
+
+        assertThrows(DiwanConsoleWrongInputException.class,
+                () -> CommandRunner.run(command, Arrays.asList("x"), TestRuns.context(),
+                        (run, body) -> steps.incrementAndGet()));
+        assertEquals(0, steps.get());
+
+        int status = CommandRunner.run(command, Arrays.asList("7"), TestRuns.context(),
+                (run, body) -> {
+                    steps.incrementAndGet();
+                    assertEquals(Arrays.asList("7"), run.tokens());
+                    body.run(run);
+                    return 256;
+                });
+
+        assertEquals(1, status);
+        assertEquals(1, steps.get());
+        assertEquals(1, calls.get());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0,0", "255,255", "256,1", "-1,1"})
+    void aStatusOutsideTheRangeIsOne(int given, int expected) {
+        assertEquals(expected, CommandRunner.statusOf(given));
     }
 
     private static Command needsId(AtomicInteger calls) {

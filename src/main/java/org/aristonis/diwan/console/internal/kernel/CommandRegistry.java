@@ -1,7 +1,7 @@
 // --- about start ---
 // desc: The commands of one kernel by name and alias, with the names that two commands claim.
 // outline: CommandRegistry, of, find, findArgument, names, commands, clientCommandCount,
-//   contested, shownName, requireFreeGroup, lookUp, isContested
+//   isBuiltIn, contested, shownName, requireFreeGroup, lookUp, isContested
 // --- about end ---
 package org.aristonis.diwan.console.internal.kernel;
 
@@ -175,6 +175,20 @@ public final class CommandRegistry {
      */
     public int clientCommandCount() {
         return clientCommandCount;
+    }
+
+    /**
+     * Tells whether a command is one of the built-ins of this registry, by identity.
+     *
+     * @param command the command
+     * @return {@code true} for a built-in command
+     * @throws NullPointerException if {@code command} is {@code null}
+     */
+    boolean isBuiltIn(Command command) {
+        Objects.requireNonNull(command, COMMAND);
+        // The built-ins lead the list.
+        return commands.subList(0, commands.size() - clientCommandCount).stream()
+                .anyMatch(builtIn -> builtIn == command);
     }
 
     /**

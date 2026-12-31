@@ -53,6 +53,8 @@ class ExceptionClassPerCodeTest {
                 DiwanConsoleErrorCode.NO_ANSWER, DiwanConsoleNoAnswerException.class);
         CLASS_OF_CODE.put(
                 DiwanConsoleErrorCode.INVALID_CONFIG, DiwanConsoleConfigException.class);
+        CLASS_OF_CODE.put(
+                DiwanConsoleErrorCode.HOOK_MISUSE, DiwanConsoleHookMisuseException.class);
     }
 
     @Test
@@ -113,6 +115,7 @@ class ExceptionClassPerCodeTest {
                         "DiwanConsoleCommandFailedException",
                         "DiwanConsoleConfigException",
                         "DiwanConsoleContestedCommandException",
+                        "DiwanConsoleHookMisuseException",
                         "DiwanConsoleNoAnswerException",
                         "DiwanConsoleReentrantBootstrapException",
                         "DiwanConsoleUnknownCommandException",

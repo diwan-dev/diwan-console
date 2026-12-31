@@ -9,6 +9,8 @@ package org.aristonis.diwan.console;
  *
  * <p>Thread safety: one body serves many runs and threads at once, so it must not keep the
  * state of a run in fields. That state belongs to the {@link CommandRun} or to local variables.
+ * The body that an {@link AroundStep} gets is the exception: it serves one call, on the thread of
+ * the hook.
  */
 @FunctionalInterface
 public interface CommandBody {

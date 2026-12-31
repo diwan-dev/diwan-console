@@ -1,8 +1,8 @@
 // --- about start ---
 // desc: One run of a command: values, typed words, writers, level, status lines, questions,
 //   calls, failing and the stop.
-// outline: CommandRun (get, tokens, output, errors, shows, styled, ask, isStopRequested,
-//   awaitStop, onStop, call, callSilently, fail, toString)
+// outline: CommandRun (command, get, tokens, output, errors, shows, styled, ask,
+//   isStopRequested, awaitStop, onStop, call, callSilently, fail, toString)
 // --- about end ---
 package org.aristonis.diwan.console;
 
@@ -37,6 +37,15 @@ public final class CommandRun {
         this.tokens = tokens;
         this.values = values;
         this.context = context;
+    }
+
+    /**
+     * Returns the main name of the command, also when an alias was asked for.
+     *
+     * @return the name of the command
+     */
+    public String command() {
+        return command;
     }
 
     /**
@@ -177,11 +186,13 @@ public final class CommandRun {
      * <p>Registering makes Ctrl+C wait for this command, up to the stop limit of the kernel.
      * Ctrl+C waits only from the first call of this method, {@link #isStopRequested} or
      * {@link #awaitStop} on, so a command that takes part makes one before its first piece of
-     * work.
+     * work. A hook around commands that calls one of them makes Ctrl+C wait for every command it
+     * encloses.
      *
-     * <p>A cleanup stays registered until it is removed or the run ends. A long-running command
-     * therefore registers one cleanup for each job and removes it when the job is done. The
-     * command still takes part in the stop after it removed its last cleanup.
+     * <p>A cleanup stays registered until it is removed or the run ends. The run ends after the
+     * hooks around the command, so remove a cleanup that must not run while they finish. A
+     * long-running command registers one cleanup for each job and removes it when the job is done.
+     * The command still takes part in the stop after it removed its last cleanup.
      *
      * <pre>{@code
      * while (!run.isStopRequested()) {

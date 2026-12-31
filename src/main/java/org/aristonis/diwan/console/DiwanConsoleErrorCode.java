@@ -93,7 +93,15 @@ public enum DiwanConsoleErrorCode implements ErrorCode {
      * <p>Kind {@link ErrorKind#CONFIG}; context key {@code key} holds the full config key. The
      * value that was read is never in the context.
      */
-    INVALID_CONFIG(ErrorKind.CONFIG, "key");
+    INVALID_CONFIG(ErrorKind.CONFIG, "key"),
+
+    /**
+     * A hook around a command calls it in a way that is not allowed.
+     *
+     * <p>Kind {@link ErrorKind#USAGE}; context key {@code command} holds the main name of the
+     * hooked command.
+     */
+    HOOK_MISUSE(ErrorKind.USAGE, "command");
 
     private static final String NAMESPACE = "diwan.console";
 

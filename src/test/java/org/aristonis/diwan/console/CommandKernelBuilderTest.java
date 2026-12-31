@@ -53,6 +53,7 @@ class CommandKernelBuilderTest {
         assertThrows(NullPointerException.class, () -> builder.defaultCommand(null));
         assertThrows(NullPointerException.class, () -> builder.atBootstrap(null));
         assertThrows(NullPointerException.class, () -> builder.atTerminate(null));
+        assertThrows(NullPointerException.class, () -> builder.aroundCommand(null));
         assertThrows(NullPointerException.class, () -> builder.onFailure(null));
         ConfigSource config = new MapConfigSource(Collections.emptyMap(), "");
         assertThrows(NullPointerException.class, () -> builder.config(null));
@@ -75,6 +76,7 @@ class CommandKernelBuilderTest {
         assertSame(builder, builder.defaultCommand("list"));
         assertSame(builder, builder.atBootstrap(() -> { }));
         assertSame(builder, builder.atTerminate((words, status) -> { }));
+        assertSame(builder, builder.aroundCommand((run, command) -> command.run(run)));
         assertSame(builder, builder.onFailure(failure -> { }));
         assertSame(builder, builder.withoutBuiltIns());
         ConfigSource config = new MapConfigSource(Collections.emptyMap(), "");

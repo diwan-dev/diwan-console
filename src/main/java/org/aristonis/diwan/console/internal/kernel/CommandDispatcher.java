@@ -1,6 +1,7 @@
 // --- about start ---
 // desc: Does the work of the console entry: start steps, lookup, depth, flags, what a run
-//   carries, its stop, failure lines, flush and end steps; not exported.
+//   carries, the hooks around a command, its stop, failure lines, flush and end steps; not
+//   exported.
 // outline: CommandDispatcher (handle, handleStoppable, call, commandNames, bootstrap,
 //   terminate, newRunStop, release, stop, requestStop)
 // --- about end ---
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import org.aristonis.diwan.console.AroundStep;
 import org.aristonis.diwan.console.Command;
 import org.aristonis.diwan.console.EndStep;
 import org.aristonis.diwan.console.StartStep;
@@ -50,13 +52,14 @@ public final class CommandDispatcher {
     private final Screens screens;
     private final Bootstrap bootstrap;
     private final List<EndStep> endSteps;
+    private final List<AroundStep> aroundSteps;
     private final Failures failures;
     private final Settings settings;
     private final KernelStop kernelStop;
     private final CallDepth depth = new CallDepth();
 
     /**
-     * Creates the dispatcher of one kernel. Both lists are copied, and no step runs yet.
+     * Creates the dispatcher of one kernel. The lists are copied, and no step or hook runs yet.
      *
      * @param registry the commands by name
      * @param defaultCommand the name that an empty command line runs
@@ -64,11 +67,13 @@ public final class CommandDispatcher {
      *     then no help or version flag is read
      * @param startSteps the steps that prepare the application, in the order they run
      * @param endSteps the steps that end a command-line run, in the order they run
+     * @param aroundSteps the hooks around each outermost command that is not built in, the outer
+     *     one first
      * @param receiver the receiver of causes, or {@code null} for none
      * @param settings the settings, read at each use and never loaded here: loading them belongs
      *     to a start step
-     * @throws NullPointerException if {@code registry}, {@code defaultCommand}, a list, a step
-     *     or {@code settings} is {@code null}
+     * @throws NullPointerException if {@code registry}, {@code defaultCommand}, a list, a step,
+     *     a hook or {@code settings} is {@code null}
      */
     public CommandDispatcher(
             CommandRegistry registry,
@@ -76,6 +81,7 @@ public final class CommandDispatcher {
             Screens screens,
             List<StartStep> startSteps,
             List<EndStep> endSteps,
+            List<AroundStep> aroundSteps,
             Consumer<? super Throwable> receiver,
             Settings settings) {
         this.registry = Objects.requireNonNull(registry, "registry");
@@ -84,6 +90,9 @@ public final class CommandDispatcher {
         this.bootstrap = new Bootstrap(startSteps);
         this.endSteps = new ArrayList<>(Objects.requireNonNull(endSteps, "endSteps"));
         this.endSteps.forEach(step -> Objects.requireNonNull(step, "step"));
+        this.aroundSteps =
+                new ArrayList<>(Objects.requireNonNull(aroundSteps, "aroundSteps"));
+        this.aroundSteps.forEach(step -> Objects.requireNonNull(step, "step"));
         this.failures = new Failures(receiver);
         this.settings = Objects.requireNonNull(settings, "settings");
         this.kernelStop = new KernelStop(failures::reportOrLog);
@@ -98,7 +107,8 @@ public final class CommandDispatcher {
      * @param errors the writer for the failure line, warnings and errors
      * @return the status from 0 to 255; 1 for any exception
      * @throws NullPointerException if an argument or a word is {@code null}
-     * @throws Error the {@code Error} of a start step, a command, a writer or a cleanup
+     * @throws Error the {@code Error} of a start step, a command, a hook, a writer or a
+     *     cleanup
      */
     public int handle(List<String> arguments, PrintWriter output, PrintWriter errors) {
         boolean outermost = startHandle();
@@ -119,7 +129,8 @@ public final class CommandDispatcher {
      * @throws NullPointerException if an argument, a word or a writer of {@code terminal} is
      *     {@code null}
      * @throws RuntimeException what {@code terminal} throws while it is read, unchanged
-     * @throws Error the {@code Error} of a start step, a command, a writer or a cleanup
+     * @throws Error the {@code Error} of a start step, a command, a hook, a writer or a
+     *     cleanup
      */
     public int handle(List<String> arguments, Terminal terminal) {
         boolean outermost = startHandle();
@@ -139,7 +150,8 @@ public final class CommandDispatcher {
      * @throws NullPointerException if an argument, a word or a writer of {@code terminal} is
      *     {@code null}
      * @throws RuntimeException what {@code terminal} throws while it is read, unchanged
-     * @throws Error the {@code Error} of a start step, a command, a writer or a cleanup
+     * @throws Error the {@code Error} of a start step, a command, a hook, a writer or a
+     *     cleanup
      */
     public int handleStoppable(List<String> arguments, Terminal terminal, RunStop stop) {
         boolean outermost = startHandle();
@@ -158,9 +170,10 @@ public final class CommandDispatcher {
      * @param errors the writer for warnings and errors
      * @return the status from 0 to 255
      * @throws NullPointerException if an argument or a word is {@code null}
-     * @throws org.aristonis.diwan.contracts.error.DiwanException if the start steps, the command
-     *     or a flush fail, or the command cannot be run
-     * @throws Error the {@code Error} of a start step, a command, a writer or a cleanup
+     * @throws org.aristonis.diwan.contracts.error.DiwanException if the start steps, the command,
+     *     a hook or a flush fail, or the command cannot be run
+     * @throws Error the {@code Error} of a start step, a command, a hook, a writer or a
+     *     cleanup
      */
     public int call(
             String command, List<String> arguments, PrintWriter output, PrintWriter errors) {
@@ -361,24 +374,27 @@ public final class CommandDispatcher {
     private int run(String name, List<String> words, RunFrame outer) throws Exception {
         Command command = registry.find(name);
         // The name was found, so it is a registered one and safe to show.
-        depth.enter(name, settings.maxCallDepth());
+        int level = depth.enter(name, settings.maxCallDepth());
         try {
+            boolean isHooked =
+                    level == 1 && !aroundSteps.isEmpty() && !registry.isBuiltIn(command);
             RunFlags flags = RunFlags.of(words);
             RunFrame frame = outer.at(flags.level(outer.level()));
             if (flags.isNoInteraction()) {
                 frame = frame.withoutAsking();
             }
-            return runAndClose(command, words, flags, new RunContext(frame, this::callAt));
+            RunContext context = new RunContext(frame, this::callAt);
+            return runAndClose(command, words, flags, context, isHooked);
         } finally {
             depth.leave();
         }
     }
 
     private int runAndClose(Command command, List<String> words, RunFlags flags,
-            RunContext context) throws Exception {
+            RunContext context, boolean isHooked) throws Exception {
         int status;
         try {
-            status = screenOrCommand(command, words, flags, context);
+            status = screenOrCommand(command, words, flags, context, isHooked);
         } catch (Exception failure) {
             closeAfterFailure(context, failure);
             throw failure;
@@ -403,7 +419,7 @@ public final class CommandDispatcher {
     }
 
     private int screenOrCommand(Command command, List<String> words, RunFlags flags,
-            RunContext context) throws Exception {
+            RunContext context, boolean isHooked) throws Exception {
         if (screens != null && flags.isHelp()) {
             screens.help(command, context.output());
             return SUCCESS_STATUS;
@@ -412,7 +428,11 @@ public final class CommandDispatcher {
             screens.version(context.output());
             return SUCCESS_STATUS;
         }
-        return CommandRunner.run(command, words, context);
+        if (!isHooked) {
+            return CommandRunner.run(command, words, context);
+        }
+        AroundStep around = AroundSteps.of(aroundSteps, command.spec().name());
+        return CommandRunner.run(command, words, context, around);
     }
 
     private int flushAfterSuccess(int status, PrintWriter output, PrintWriter errors) {

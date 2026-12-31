@@ -1,6 +1,6 @@
 // --- about start ---
 // desc: Tests the stop of a kernel through whole runs: two kernels, later runs, nested commands,
-//   a cleanup that fails and an interrupted question.
+//   a cleanup that fails, an interrupted question and a hook around a command.
 // outline: CommandKernelStopTest, await, sink
 // --- about end ---
 package org.aristonis.diwan.console;
@@ -18,6 +18,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.aristonis.diwan.console.internal.stop.RunStop;
 import org.aristonis.diwan.console.terminal.Reply;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -207,6 +209,70 @@ class CommandKernelStopTest {
         assertEquals(1, kernel.handle(List.of("ask"), terminal));
         assertEquals(INTERRUPTED, terminal.errorText());
         assertEquals(List.of(), terminal.prompts);
+        assertEquals(List.of(), events);
+    }
+
+    @Test
+    void theCleanupsOfACommandAndItsHookBothRunTheLaterOneFirst() {
+        AtomicReference<CommandKernel> self = new AtomicReference<>();
+        self.set(CommandKernel.builder("shop", "1")
+                .add(Command.of(CommandSpec.of("go"), run -> {
+                    run.onStop(() -> events.add("body"));
+                    self.get().requestStop();
+                    return 0;
+                }))
+                .aroundCommand((run, command) -> {
+                    run.onStop(() -> events.add("hook"));
+                    return command.run(run);
+                })
+                .build());
+
+        assertEquals(0, self.get().handle(List.of("go"), sink(), sink()));
+
+        assertEquals(List.of("body", "hook"), events);
+    }
+
+    @Test
+    void aStopRequestedByTheHookAfterTheCommandRunsItsCleanup() {
+        AtomicReference<CommandKernel> self = new AtomicReference<>();
+        self.set(CommandKernel.builder("shop", "1")
+                .add(Command.of(CommandSpec.of("go"), run -> 0))
+                .aroundCommand((run, command) -> {
+                    run.onStop(() -> events.add("hook"));
+                    int status = command.run(run);
+                    events.add("command done");
+                    self.get().requestStop();
+                    return status;
+                })
+                .build());
+
+        assertEquals(0, self.get().handle(List.of("go"), sink(), sink()));
+
+        assertEquals(List.of("command done", "hook"), events);
+    }
+
+    @Test
+    void onlyAHookThatUsesAStopMethodTakesPartInTheStop() {
+        for (boolean isRegistering : new boolean[] {false, true}) {
+            CommandKernel kernel = CommandKernel.builder("shop", "1")
+                    .add(Command.of(CommandSpec.of("go"), run -> 0))
+                    .aroundCommand((run, command) -> {
+                        if (isRegistering) {
+                            run.onStop(() -> events.add("cleanup"));
+                        }
+                        return command.run(run);
+                    })
+                    .build();
+            RunStop stop = kernel.stop().newRun();
+            try {
+                assertEquals(0, kernel.handleStoppable(List.of("go"),
+                        new CommandKernelTerminalTest.FakeTerminal(false), stop));
+
+                assertEquals(isRegistering, stop.isTakingPart());
+            } finally {
+                kernel.stop().release(stop);
+            }
+        }
         assertEquals(List.of(), events);
     }
 

@@ -303,7 +303,8 @@ class BuiltInsTest {
         BuiltIns builtIns = new BuiltIns("shop", "2.4.0", () -> made[0]);
         made[0] = CommandRegistry.of(Arrays.asList(commands), builtIns.commandsByName());
         return new CommandDispatcher(made[0], CommandDispatcher.LIST_NAME, builtIns,
-                Collections.emptyList(), Collections.emptyList(), null, Settings.defaults());
+                Collections.emptyList(), Collections.emptyList(), Collections.emptyList(), null,
+                Settings.defaults());
     }
 
     private int handle(CommandDispatcher dispatcher, String... words) {

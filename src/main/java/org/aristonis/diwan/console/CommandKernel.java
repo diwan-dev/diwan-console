@@ -3,7 +3,7 @@
 // outline: CommandKernel (DEFAULT_STOP_TIMEOUT, DEFAULT_QUESTION_TRIES, builder, bootstrap,
 //   handle, call, commandNames, terminate, requestStop, maxCallDepth, stopTimeout,
 //   questionTries), Builder (add, addAll, defaultCommand, withoutBuiltIns, config, atBootstrap,
-//   atTerminate, onFailure, build)
+//   atTerminate, aroundCommand, onFailure, build)
 // --- about end ---
 package org.aristonis.diwan.console;
 
@@ -135,7 +135,8 @@ public final class CommandKernel implements ConsoleKernel {
      * @param errors the writer for the failure line, warnings and errors; may be {@code output}
      * @return the exit status from 0 to 255; 1 for any failure that the kernel reports
      * @throws NullPointerException if an argument or a word is {@code null}
-     * @throws Error the {@code Error} of a start step, a command, a writer or a cleanup
+     * @throws Error the {@code Error} of a start step, a command, a hook, a writer or a
+     *     cleanup
      */
     @Override
     public int handle(List<String> arguments, PrintWriter output, PrintWriter errors) {
@@ -155,9 +156,10 @@ public final class CommandKernel implements ConsoleKernel {
      * @param errors the writer for warnings and errors; may be {@code output}
      * @return the exit status of the command, from 0 to 255
      * @throws NullPointerException if an argument or a word is {@code null}
-     * @throws org.aristonis.diwan.contracts.error.DiwanException if the start steps, the command
-     *     or a flush fail, or the command cannot be run
-     * @throws Error the {@code Error} of a start step, a command, a writer or a cleanup
+     * @throws org.aristonis.diwan.contracts.error.DiwanException if the start steps, the command,
+     *     a hook or a flush fail, or the command cannot be run
+     * @throws Error the {@code Error} of a start step, a command, a hook, a writer or a
+     *     cleanup
      */
     @Override
     public int call(
@@ -219,7 +221,8 @@ public final class CommandKernel implements ConsoleKernel {
      * @throws NullPointerException if an argument, a word or a writer of {@code terminal} is
      *     {@code null}; no start step ran
      * @throws RuntimeException what {@code terminal} throws while its writers and colour are read
-     * @throws Error the {@code Error} of a start step, a command, a writer or a cleanup
+     * @throws Error the {@code Error} of a start step, a command, a hook, a writer or a
+     *     cleanup
      */
     public int handle(List<String> arguments, Terminal terminal) {
         return dispatcher.handle(arguments, terminal);
@@ -318,6 +321,7 @@ public final class CommandKernel implements ConsoleKernel {
         private final List<Command> commands = new ArrayList<>();
         private final List<StartStep> startSteps = new ArrayList<>();
         private final List<EndStep> endSteps = new ArrayList<>();
+        private final List<AroundStep> aroundSteps = new ArrayList<>();
         private String defaultCommand;
         private boolean hasBuiltIns = true;
         private Consumer<? super Throwable> receiver;
@@ -485,6 +489,21 @@ public final class CommandKernel implements ConsoleKernel {
         }
 
         /**
+         * Adds a hook around each command.
+         *
+         * <p>The hooks nest in the order added, the first one outside. {@link AroundStep} says
+         * which runs they enclose and what a hook may do.
+         *
+         * @param step the hook
+         * @return this builder
+         * @throws NullPointerException if {@code step} is {@code null}
+         */
+        public Builder aroundCommand(AroundStep step) {
+            aroundSteps.add(Objects.requireNonNull(step, "step"));
+            return this;
+        }
+
+        /**
          * Sets the receiver of causes, in place of an earlier one. It gets each failure of a
          * command-line run and of an end step, to log it or report it. A call from code throws its
          * failure to the caller instead.
@@ -534,6 +553,7 @@ public final class CommandKernel implements ConsoleKernel {
                     screens,
                     steps,
                     endSteps,
+                    aroundSteps,
                     receiver,
                     settings);
             return new CommandKernel(dispatcher, settings);

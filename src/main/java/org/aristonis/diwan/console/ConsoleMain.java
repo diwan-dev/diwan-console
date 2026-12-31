@@ -50,6 +50,9 @@ import org.aristonis.diwan.console.terminal.Terminal;
  *   <li>A command that uses none of them is ended at once, and the end steps do not run.
  * </ul>
  *
+ * <p>A {@linkplain AroundStep hook around commands} that uses one of them counts as such a use for
+ * each command it encloses.
+ *
  * <p>Ctrl+C waits only from the first use of one of these methods on, so a command that takes
  * part calls one before its first piece of work. Only the command started here and those it runs
  * with {@link CommandRun#call} are waited for, not one it reaches through the kernel itself.

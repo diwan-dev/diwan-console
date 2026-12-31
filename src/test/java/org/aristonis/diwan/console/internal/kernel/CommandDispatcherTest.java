@@ -454,7 +454,8 @@ class CommandDispatcherTest {
         EndStep second = (words, status) -> seen.add(words);
         CommandDispatcher dispatcher = new CommandDispatcher(
                 registry(command("x", run -> 0)), "x", null, Collections.emptyList(),
-                Arrays.asList(first, second), null, Settings.defaults());
+                Arrays.asList(first, second), Collections.emptyList(), null,
+                Settings.defaults());
         List<String> words = new ArrayList<>(Collections.singletonList("x"));
 
         handle(dispatcher, "x");
@@ -502,8 +503,8 @@ class CommandDispatcherTest {
 
     private CommandDispatcher dispatcher(Screens screens, Command... commands) {
         return new CommandDispatcher(registry(commands), CommandDispatcher.LIST_NAME, screens,
-                Collections.emptyList(), Collections.singletonList(recordEnd), null,
-                Settings.defaults());
+                Collections.emptyList(), Collections.singletonList(recordEnd),
+                Collections.emptyList(), null, Settings.defaults());
     }
 
     private CommandDispatcher dispatcher(
@@ -516,7 +517,8 @@ class CommandDispatcherTest {
         steps.add(settings::load);
         steps.addAll(startSteps);
         return new CommandDispatcher(registry(commands), CommandDispatcher.LIST_NAME, screens,
-                steps, Collections.singletonList(recordEnd), null, settings);
+                steps, Collections.singletonList(recordEnd), Collections.emptyList(), null,
+                settings);
     }
 
     private static final class FakeScreens implements Screens {

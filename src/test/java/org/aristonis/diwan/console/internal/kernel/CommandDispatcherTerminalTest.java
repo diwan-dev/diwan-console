@@ -457,7 +457,7 @@ class CommandDispatcherTerminalTest {
                 CommandRegistry.of(Arrays.asList(commands), Collections.emptyMap());
         return new CommandDispatcher(registry, "x", new FakeScreens(),
                 Arrays.asList(settings::load, count), Collections.singletonList(record),
-                received::add, settings);
+                Collections.emptyList(), received::add, settings);
     }
 
     private static final class FakeScreens implements Screens {

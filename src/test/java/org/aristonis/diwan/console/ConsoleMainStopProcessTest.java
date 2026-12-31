@@ -107,6 +107,22 @@ class ConsoleMainStopProcessTest {
     }
 
     @Test
+    void aHookWithoutStopMethodsDoesNotMakeKillWaitAndItsFinallyIsNotRun() throws Exception {
+        Ended ended = killWhenReady("aroundWithFinally", Map.of());
+
+        ended.assertKilledWithin(AT_ONCE);
+        assertEquals(List.of(MainChild.HOOK_ENTERED, MainChild.READY), ended.lines);
+    }
+
+    @Test
+    void theCleanupOfAHookRunsAndKillWaitsForTheCommandUpToTheLimit() throws Exception {
+        Ended ended = killWhenReady("aroundWithCleanup", ONE_SECOND_LIMIT);
+
+        ended.assertWaitedForTheOneSecondLimit();
+        assertTrue(ended.lines.contains(MainChild.HOOK_CLEANUP), ended.lines.toString());
+    }
+
+    @Test
     void anOpenQuestionIsNotWaitedForAndItsCleanupRuns() throws Exception {
         Ended ended = killWhenReady("openQuestion", Map.of());
 

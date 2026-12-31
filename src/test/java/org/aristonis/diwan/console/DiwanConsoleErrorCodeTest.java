@@ -31,7 +31,8 @@ class DiwanConsoleErrorCodeTest {
                         "diwan.console.CALL_TOO_DEEP",
                         "diwan.console.REENTRANT_BOOTSTRAP",
                         "diwan.console.NO_ANSWER",
-                        "diwan.console.INVALID_CONFIG"),
+                        "diwan.console.INVALID_CONFIG",
+                        "diwan.console.HOOK_MISUSE"),
                 codes);
     }
 
@@ -54,6 +55,7 @@ class DiwanConsoleErrorCodeTest {
         assertEquals(ErrorKind.USAGE, DiwanConsoleErrorCode.REENTRANT_BOOTSTRAP.kind());
         assertEquals(ErrorKind.USAGE, DiwanConsoleErrorCode.NO_ANSWER.kind());
         assertEquals(ErrorKind.CONFIG, DiwanConsoleErrorCode.INVALID_CONFIG.kind());
+        assertEquals(ErrorKind.USAGE, DiwanConsoleErrorCode.HOOK_MISUSE.kind());
     }
 
     @Test
@@ -85,6 +87,9 @@ class DiwanConsoleErrorCodeTest {
         assertEquals(
                 List.of("key"),
                 new ArrayList<>(DiwanConsoleErrorCode.INVALID_CONFIG.contextKeys()));
+        assertEquals(
+                List.of("command"),
+                new ArrayList<>(DiwanConsoleErrorCode.HOOK_MISUSE.contextKeys()));
     }
 
     @Test

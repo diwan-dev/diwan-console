@@ -219,7 +219,7 @@ class CommandDispatcherFailureTest {
                     throw error;
                 }), command("ok", run -> 0)),
                 "x", null, Collections.singletonList(oneLevel::load), Collections.emptyList(),
-                received::add, oneLevel);
+                Collections.emptyList(), received::add, oneLevel);
 
         assertSame(error, assertThrows(AssertionError.class, () -> handle(dispatcher, "x")));
         assertEquals(1, errors.flushes);
@@ -290,7 +290,7 @@ class CommandDispatcherFailureTest {
                     return 0;
                 })),
                 "x", null, Collections.singletonList(twoLevels::load), Collections.emptyList(),
-                null, twoLevels);
+                Collections.emptyList(), null, twoLevels);
 
         assertEquals(0, handle(dispatcher, "outer"));
 
@@ -442,20 +442,21 @@ class CommandDispatcherFailureTest {
     private static CommandDispatcher dispatcher(
             Consumer<Throwable> receiver, Command... commands) {
         return new CommandDispatcher(registry(commands), "x", null, Collections.emptyList(),
-                Collections.emptyList(), receiver, Settings.defaults());
+                Collections.emptyList(), Collections.emptyList(), receiver, Settings.defaults());
     }
 
     private CommandDispatcher starting(StartStep step) {
         EndStep end = (words, status) -> ends.incrementAndGet();
         return new CommandDispatcher(registry(command("x", run -> 0)), "x", null,
-                Collections.singletonList(step), Collections.singletonList(end), null,
-                Settings.defaults());
+                Collections.singletonList(step), Collections.singletonList(end),
+                Collections.emptyList(), null, Settings.defaults());
     }
 
     private static CommandDispatcher ending(
             Consumer<Throwable> receiver, EndStep... steps) {
         return new CommandDispatcher(registry(command("x", run -> 0)), "x", null,
-                Collections.emptyList(), Arrays.asList(steps), receiver, Settings.defaults());
+                Collections.emptyList(), Arrays.asList(steps), Collections.emptyList(), receiver,
+                Settings.defaults());
     }
 
     private static List<LogRecord> logged(Runnable action) {

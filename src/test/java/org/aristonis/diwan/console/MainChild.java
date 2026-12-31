@@ -32,6 +32,8 @@ public final class MainChild {
 
     static final String READY = "READY";
     static final String END_STEP_DONE = "end step done";
+    static final String HOOK_ENTERED = "hook entered";
+    static final String HOOK_CLEANUP = "hook cleanup";
     static final String ARABIC_RESULT = "مرحبا";
     static final String ARABIC_WARNING = "تحذير";
 
@@ -177,6 +179,22 @@ public final class MainChild {
                     return 0;
                 });
                 break;
+            case "aroundWithFinally":
+                exitAround((run, command) -> {
+                    mark(HOOK_ENTERED);
+                    try {
+                        return command.run(run);
+                    } finally {
+                        mark("hook finally");
+                    }
+                });
+                break;
+            case "aroundWithCleanup":
+                exitAround((run, command) -> {
+                    run.onStop(() -> mark(HOOK_CLEANUP));
+                    return command.run(run);
+                });
+                break;
             case "openQuestion":
                 ConsoleMain.exit(kernel(run -> {
                     run.onStop(() -> mark("cleanup"));
@@ -215,6 +233,15 @@ public final class MainChild {
 
     private static void exit(CommandBody body) {
         ConsoleMain.exit(kernel(body), GO);
+    }
+
+    // The command takes no part in a stop, so only the hook can change what kill does.
+    private static void exitAround(AroundStep step) {
+        ConsoleMain.exit(builder(run -> {
+            mark(READY);
+            blockForEver();
+            return 0;
+        }).aroundCommand(step).atTerminate((words, status) -> mark("end " + status)).build(), GO);
     }
 
     // For the scenarios whose test reads all of standard output.

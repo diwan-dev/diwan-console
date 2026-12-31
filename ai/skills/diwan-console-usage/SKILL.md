@@ -1,6 +1,6 @@
 ---
 name: diwan-console-usage
-description: Writes and runs commands with Diwan Console. Use when code touches org.aristonis:diwan-console, such as ConsoleMain.exit in main; CommandKernel and its builder (add, addAll, config, handle, call, requestStop, atBootstrap, atTerminate, onFailure); Command, CommandSpec, CommandRun (get, output, errors, styled, ask, call, fail); Argument (askWhenMissing), Option, Values; status lines and tables (StyledOutput); questions to the user (Prompt text, secret, confirm, choose, chooseMany, value); stopping on Ctrl+C (onStop, Registration.remove, isStopRequested, awaitStop); tests with Terminal.scripted; settings with ConsoleConfigFile; console:check; or DiwanConsoleException classes and diwan.console error codes.
+description: Writes and runs commands with Diwan Console. Use when code touches org.aristonis:diwan-console, such as ConsoleMain.exit in main; CommandKernel and its builder (add, addAll, config, handle, call, requestStop, atBootstrap, atTerminate, aroundCommand, onFailure); Command, CommandSpec, CommandRun (get, output, errors, styled, ask, call, fail); Argument (askWhenMissing), Option, Values; status lines and tables (StyledOutput); questions to the user (Prompt text, secret, confirm, choose, chooseMany, value); stopping on Ctrl+C (onStop, Registration.remove, isStopRequested, awaitStop); tests with Terminal.scripted; settings with ConsoleConfigFile; console:check; or DiwanConsoleException classes and diwan.console error codes.
 ---
 
 # Diwan Console usage
@@ -51,6 +51,7 @@ Builder       add(Command... commands)   addAll(List<Command> commands)
               withoutBuiltIns()                             // then defaultCommand is needed
               atBootstrap(StartStep step)                   // void run() throws Exception
               atTerminate(EndStep step)          // void run(List<String>, int) throws Exception
+              aroundCommand(AroundStep step)     // hooks nest, the first added outside
               onFailure(Consumer<? super Throwable> receiver)
               CommandKernel build()
 Command       static of(CommandSpec spec, CommandBody body)
@@ -58,7 +59,9 @@ CommandSpec   static of(String name)
     description(String)  help(String)  example(String)  alias(String)  hidden()
     input(Input<?>... inputs)                               // each returns a new CommandSpec
 CommandBody   int run(CommandRun run) throws Exception
-CommandRun    <T> T get(Input<T> input)          List<String> tokens()
+AroundStep    int run(CommandRun run, CommandBody command) throws Exception
+CommandRun    String command()                   // the main name, also for an alias
+              <T> T get(Input<T> input)          List<String> tokens()
               PrintWriter output()               PrintWriter errors()
               StyledOutput styled()              Prompt ask()
               boolean shows(Verbosity level)     // QUIET, NORMAL, VERBOSE, VERY_VERBOSE, DEBUG
@@ -258,6 +261,7 @@ Causes, context keys and reasons: `reference/error-codes.md`.
 | `CONTESTED_COMMAND`, `DiwanConsoleContestedCommandException` | Two commands claim the name. | Run `console:check` and rename one. |
 | `CALL_TOO_DEEP`, `DiwanConsoleCallTooDeepException` | Commands call each other too deeply. | Remove the loop of calls. |
 | `REENTRANT_BOOTSTRAP`, `DiwanConsoleReentrantBootstrapException` | A start step calls the kernel. | Take that call out. |
+| `HOOK_MISUSE`, `DiwanConsoleHookMisuseException` | A hook calls its command in a way that is not allowed. | Fix the hook; `command()` names the command. |
 
 ## Pitfalls
 
@@ -291,6 +295,8 @@ Output and settings:
 
 Commands:
 
+- An `aroundCommand` hook runs around the outermost command only: not for `run.call` on the same
+  thread or a built-in command (`guides/running.md#around-command`).
 - `run.call` returns a status other than 0 without throwing. Check it. Its name is a fixed
   text; put `"--"` before a value that came from input.
 - Keep no state of a run in a field or a captured variable.
