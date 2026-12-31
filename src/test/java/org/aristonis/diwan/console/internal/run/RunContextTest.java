@@ -134,6 +134,22 @@ class RunContextTest {
     }
 
     @Test
+    void anOuterCleanupRemovedInANestedCallDoesNotRun() {
+        AtomicInteger outerRuns = new AtomicInteger();
+        AtomicInteger innerRuns = new AtomicInteger();
+        RunContext outer = contextAt(Verbosity.NORMAL);
+        Runnable takeBack = outer.onStop(outerRuns::incrementAndGet);
+        RunContext inner = contextAt(Verbosity.NORMAL);
+        inner.onStop(innerRuns::incrementAndGet);
+
+        takeBack.run();
+        stop.request();
+
+        assertEquals(0, outerRuns.get());
+        assertEquals(1, innerRuns.get());
+    }
+
+    @Test
     void theAskerFlushesBothTrueWritersBeforeItsQuestion() {
         StringWriter written = new StringWriter();
         StringWriter warned = new StringWriter();

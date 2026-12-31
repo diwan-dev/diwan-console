@@ -179,30 +179,38 @@ public final class CommandRun {
      * {@link #awaitStop} on, so a command that takes part makes one before its first piece of
      * work.
      *
-     * <p>A cleanup stays registered until the run ends. A long-running command therefore
-     * registers one cleanup once and lets it close what is current, instead of one for each job:
+     * <p>A cleanup stays registered until it is removed or the run ends. A long-running command
+     * therefore registers one cleanup for each job and removes it when the job is done. The
+     * command still takes part in the stop after it removed its last cleanup.
      *
      * <pre>{@code
-     * AtomicReference<Socket> current = new AtomicReference<>();
-     * run.onStop(() -> closeQuietly(current.get()));
      * while (!run.isStopRequested()) {
-     *     try (Socket job = nextJob()) {
-     *         current.set(job);
-     *         // A stop that came before the line above did not see this job.
-     *         if (!run.isStopRequested()) {
-     *             work(job);
+     *     try (Job job = nextJob()) {
+     *         // A stop that came before this registration closes the job at once.
+     *         Registration cleanup = run.onStop(job::close);
+     *         try {
+     *             if (!run.isStopRequested()) {
+     *                 work(job);
+     *             }
+     *         } finally {
+     *             cleanup.remove();
      *         }
      *     }
      * }
      * }</pre>
      *
+     * <p>The job of this loop can be closed by the cleanup and by the loop, also at the same time
+     * on two threads, so its {@code close} must allow that.
+     *
      * @param cleanup the code
+     * @return the handle that takes this cleanup back
      * @throws NullPointerException if {@code cleanup} is {@code null}
      * @throws Error the {@code Error} of a cleanup that runs at once
      */
-    public void onStop(Runnable cleanup) {
+    public Registration onStop(Runnable cleanup) {
         context.stop().takePart();
-        context.onStop(cleanup);
+        Runnable takeBack = context.onStop(cleanup);
+        return takeBack::run;
     }
 
     /**

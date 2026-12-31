@@ -1,8 +1,7 @@
 // --- about start ---
-// desc: Tests what a command body sees of its run: values, words, writers, level, calls and
-//   the way to stop, status lines, questions and the stop of the run.
-// outline: CommandRunTest, runOf, emptyRun, stoppable, contextOf, nesting,
-//   writingBoth, meet
+// desc: Tests what a command body sees of its run: values, words, writers, level, calls,
+//   status lines and questions.
+// outline: CommandRunTest, runOf, emptyRun, contextOf, nesting, writingBoth, meet
 // --- about end ---
 package org.aristonis.diwan.console;
 
@@ -15,7 +14,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
-import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -43,7 +41,6 @@ import org.aristonis.diwan.console.internal.run.CommandRunner;
 import org.aristonis.diwan.console.internal.run.RunContext;
 import org.aristonis.diwan.console.internal.run.RunFrame;
 import org.aristonis.diwan.console.internal.run.TestRuns;
-import org.aristonis.diwan.console.internal.stop.RunStop;
 import org.aristonis.diwan.console.internal.token.InputValues;
 import org.aristonis.diwan.console.internal.token.RunFlags;
 import org.aristonis.diwan.console.terminal.ScriptedTerminal;
@@ -542,107 +539,13 @@ class CommandRunTest {
         assertEquals(Collections.singletonList("Which user? "), terminal.questions());
     }
 
-    @Test
-    void stylingAndAskingDoNotMakeTheRunTakePartInTheStop() {
-        RunStop stop = TestRuns.stop();
-        CommandRun run = stoppable(stop);
-
-        run.styled();
-        run.ask();
-
-        assertFalse(stop.isTakingPart());
-    }
-
-    @Test
-    void eachStopMethodMakesTheRunTakePart() throws Exception {
-        RunStop asked = TestRuns.stop();
-        RunStop waited = TestRuns.stop();
-        RunStop registered = TestRuns.stop();
-
-        stoppable(asked).isStopRequested();
-        stoppable(waited).awaitStop(Duration.ZERO);
-        stoppable(registered).onStop(() -> { });
-
-        assertTrue(asked.isTakingPart());
-        assertTrue(waited.isTakingPart());
-        assertTrue(registered.isTakingPart());
-    }
-
-    @Test
-    void theStopMethodsSeeARequestedStop() throws Exception {
-        RunStop stop = TestRuns.stop();
-        CommandRun run = stoppable(stop);
-        assertFalse(run.isStopRequested());
-        assertFalse(run.awaitStop(Duration.ZERO));
-
-        stop.request();
-
-        assertTrue(run.isStopRequested());
-        assertTrue(run.awaitStop(Duration.ofSeconds(TIMEOUT_SECONDS)));
-    }
-
-    @Test
-    void cleanupsRunNewestFirstAndOneRegisteredAfterTheStopRunsAtOnce() {
-        RunStop stop = TestRuns.stop();
-        CommandRun run = stoppable(stop);
-        List<String> ran = new ArrayList<>();
-        run.onStop(() -> ran.add("first"));
-        run.onStop(() -> ran.add("second"));
-
-        stop.request();
-        run.onStop(() -> ran.add("late"));
-
-        assertEquals(Arrays.asList("second", "first", "late"), ran);
-    }
-
-    @Test
-    void theStopMethodsRefuseNull() {
-        CommandRun run = stoppable(TestRuns.stop());
-
-        assertThrows(NullPointerException.class, () -> run.awaitStop(null));
-        assertThrows(NullPointerException.class, () -> run.onStop(null));
-    }
-
-    @Test
-    void aStopDuringACalledCommandReachesBothCleanupsOnce() throws Exception {
-        List<String> ran = new ArrayList<>();
-        AtomicBoolean seen = new AtomicBoolean();
-        RunStop stop = TestRuns.stop();
-        Command inner = Command.of(CommandSpec.of("cache:clear"), run -> {
-            run.onStop(() -> ran.add("inner"));
-            stop.request();
-            seen.set(run.isStopRequested());
-            return 0;
-        });
-        Command outer = Command.of(CommandSpec.of("deploy"), run -> {
-            run.onStop(() -> ran.add("outer"));
-            return run.call("cache:clear");
-        });
-        RunContext context = new RunContext(
-                RunFrame.plain(output, errors, Verbosity.NORMAL, stop), nesting(inner));
-
-        CommandRunner.run(outer, Collections.<String>emptyList(), context);
-
-        assertTrue(seen.get());
-        assertEquals(Arrays.asList("inner", "outer"), ran);
-    }
-
-    private CommandRun stoppable(RunStop stop) {
-        // Making a command installs the way to a new run.
-        Command.of(CommandSpec.of("migrate"), run -> 0);
-        return CommandAccess.newRun("migrate", Collections.<String>emptyList(),
-                new InputValues(new HashMap<Input<?>, Object>()),
-                new RunContext(
-                        RunFrame.plain(output, errors, Verbosity.NORMAL, stop), nesting()));
-    }
-
     private RunContext contextOf(Verbosity level, RunContext.Caller caller) {
         return new RunContext(
                 RunFrame.plain(output, errors, level, TestRuns.stop()), caller);
     }
 
     /** A caller that runs the given commands by name, with the level rule of a real run. */
-    private static RunContext.Caller nesting(Command... commands) {
+    static RunContext.Caller nesting(Command... commands) {
         return new RunContext.Caller() {
             @Override
             public int call(String name, List<String> arguments, RunFrame outer) {

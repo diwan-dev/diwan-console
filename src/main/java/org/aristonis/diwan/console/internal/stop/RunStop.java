@@ -9,6 +9,7 @@ package org.aristonis.diwan.console.internal.stop;
 import java.time.Duration;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.Iterator;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -22,6 +23,8 @@ import java.util.function.Consumer;
  * between threads.
  */
 public final class RunStop {
+
+    private static final Runnable NOTHING_TO_REMOVE = () -> { };
 
     private final Consumer<? super Exception> failures;
     // The monitor of this object is the only lock of a run. It guards the fields below and is
@@ -66,7 +69,7 @@ public final class RunStop {
     }
 
     void drain() {
-        Cleanup next;
+        Runnable next;
         synchronized (this) {
             if (!requested || draining || pending.isEmpty()) {
                 return;
@@ -76,7 +79,7 @@ public final class RunStop {
         }
         Error first = null;
         while (next != null) {
-            Error error = runOne(next.action);
+            Error error = runOne(next);
             if (first == null) {
                 first = error;
             }
@@ -95,12 +98,29 @@ public final class RunStop {
     }
 
     // Counted as running in the step that takes it out, so a waiter never sees it as neither.
-    private Cleanup takeNext() {
+    private Runnable takeNext() {
         Cleanup next = pending.pollFirst();
-        if (next != null) {
-            running++;
+        if (next == null) {
+            return null;
         }
-        return next;
+        running++;
+        Runnable action = next.action;
+        next.action = null;
+        return action;
+    }
+
+    // A method of its own, so that the handle cannot capture the code given to add.
+    private Runnable remover(Cleanup added) {
+        return () -> remove(added);
+    }
+
+    // One step, so that either a drainer takes the cleanup or this call does, never both.
+    private synchronized void remove(Cleanup cleanup) {
+        if (cleanup.action != null) {
+            pending.remove(cleanup);
+            cleanup.action = null;
+            notifyAll();
+        }
     }
 
     private Error runOne(Runnable action) {
@@ -258,18 +278,25 @@ public final class RunStop {
          * Registers a cleanup. When the stop is already requested, it runs at once on this
          * thread, also in a closed scope. Without a request a closed scope ignores it.
          *
+         * <p>Running the returned code takes the cleanup back when it still waits, also after a
+         * request or a close. It never runs the cleanup and does not wait for one that runs.
+         * It is safe to run more than once and from any thread.
+         *
          * @param cleanup the cleanup
+         * @return the code that takes this registration back, never {@code null}
          * @throws NullPointerException if {@code cleanup} is {@code null}
          * @throws Error the {@code Error} of a cleanup that ran at once
          */
-        public void add(Runnable cleanup) {
+        public Runnable add(Runnable cleanup) {
             Objects.requireNonNull(cleanup, "cleanup");
             synchronized (RunStop.this) {
                 if (!requested) {
-                    if (!closed) {
-                        pending.addFirst(new Cleanup(this, cleanup));
+                    if (closed) {
+                        return NOTHING_TO_REMOVE;
                     }
-                    return;
+                    Cleanup added = new Cleanup(this, cleanup);
+                    pending.addFirst(added);
+                    return remover(added);
                 }
                 running++;
             }
@@ -285,6 +312,7 @@ public final class RunStop {
             if (error != null) {
                 throw error;
             }
+            return NOTHING_TO_REMOVE;
         }
 
         /**
@@ -299,12 +327,23 @@ public final class RunStop {
             synchronized (RunStop.this) {
                 closed = true;
                 if (!requested) {
-                    pending.removeIf(cleanup -> cleanup.scope == this);
+                    dropPending();
                     RunStop.this.notifyAll();
                     return;
                 }
             }
             drain();
+        }
+
+        // The caller holds the monitor.
+        private void dropPending() {
+            for (Iterator<Cleanup> waiting = pending.iterator(); waiting.hasNext(); ) {
+                Cleanup cleanup = waiting.next();
+                if (cleanup.scope == this) {
+                    cleanup.action = null;
+                    waiting.remove();
+                }
+            }
         }
     }
 
@@ -312,7 +351,9 @@ public final class RunStop {
     private static final class Cleanup {
 
         private final Scope scope;
-        private final Runnable action;
+        // Guarded by the monitor of the run. Null once the cleanup no longer waits, so that a
+        // kept handle holds neither the code nor what the code captured.
+        private Runnable action;
 
         private Cleanup(Scope scope, Runnable action) {
             this.scope = scope;

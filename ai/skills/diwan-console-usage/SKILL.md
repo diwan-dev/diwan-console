@@ -1,6 +1,6 @@
 ---
 name: diwan-console-usage
-description: Writes and runs commands with Diwan Console. Use when code touches org.aristonis:diwan-console, such as ConsoleMain.exit in main; CommandKernel and its builder (add, addAll, config, handle, call, requestStop, atBootstrap, atTerminate, onFailure); Command, CommandSpec, CommandRun (get, output, errors, styled, ask, call, fail); Argument (askWhenMissing), Option, Values; status lines and tables (StyledOutput); questions to the user (Prompt text, secret, confirm, choose, chooseMany, value); stopping on Ctrl+C (onStop, isStopRequested, awaitStop); tests with Terminal.scripted; settings with ConsoleConfigFile; console:check; or DiwanConsoleException classes and diwan.console error codes.
+description: Writes and runs commands with Diwan Console. Use when code touches org.aristonis:diwan-console, such as ConsoleMain.exit in main; CommandKernel and its builder (add, addAll, config, handle, call, requestStop, atBootstrap, atTerminate, onFailure); Command, CommandSpec, CommandRun (get, output, errors, styled, ask, call, fail); Argument (askWhenMissing), Option, Values; status lines and tables (StyledOutput); questions to the user (Prompt text, secret, confirm, choose, chooseMany, value); stopping on Ctrl+C (onStop, Registration.remove, isStopRequested, awaitStop); tests with Terminal.scripted; settings with ConsoleConfigFile; console:check; or DiwanConsoleException classes and diwan.console error codes.
 ---
 
 # Diwan Console usage
@@ -66,8 +66,9 @@ CommandRun    <T> T get(Input<T> input)          List<String> tokens()
               int callSilently(String command, String... words)   // drops text, never asks
               boolean isStopRequested()
               boolean awaitStop(Duration timeout) throws InterruptedException
-              void onStop(Runnable cleanup)
+              Registration onStop(Runnable cleanup)
               fail(String message)                          // always throws
+Registration  void remove()                                 // takes back that one cleanup
 StyledOutput  info(String)  comment(String)  success(String)        // to output
               warn(String)  error(String)                           // to errors
               table(List<String> headers, List<? extends List<?>> rows)
@@ -265,6 +266,9 @@ Stopping (`guides/stopping.md`):
 - Never call `System.exit` in a command: return the status. An exit runs no cleanup.
 - An `onStop` cleanup may close something, set a flag or write. It never asks, calls a command
   or waits for the command: it can run on another thread.
+- In a command that handles many jobs, register a cleanup for each job, check
+  `isStopRequested` after `onStop`, and call `remove()` on the `Registration` when the job is
+  done.
 - A command that uses no stop method is not waited for on Ctrl+C.
 
 Questions (`guides/questions.md`):

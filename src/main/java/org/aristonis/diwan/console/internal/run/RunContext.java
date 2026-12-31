@@ -97,15 +97,17 @@ public final class RunContext {
     }
 
     /**
-     * Registers code that runs when a stop is requested, for as long as this context is open.
-     * When the stop is requested already, it runs at once on this thread.
+     * Registers code that runs when a stop is requested. It stays registered until it is taken
+     * back or this context is closed. When the stop is requested already, it runs at once on
+     * this thread.
      *
      * @param cleanup the code
+     * @return the code that takes this registration back, never {@code null}
      * @throws NullPointerException if {@code cleanup} is {@code null}
      * @throws Error the {@code Error} of a cleanup that runs at once
      */
-    public void onStop(Runnable cleanup) {
-        scope.add(cleanup);
+    public Runnable onStop(Runnable cleanup) {
+        return scope.add(cleanup);
     }
 
     /**
