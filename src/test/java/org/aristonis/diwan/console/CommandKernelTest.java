@@ -31,6 +31,7 @@ import org.aristonis.diwan.console.exception.DiwanConsoleUnknownCommandException
 import org.aristonis.diwan.console.exception.UnknownCommandReason;
 import org.aristonis.diwan.console.input.Option;
 import org.aristonis.diwan.console.input.Values;
+import org.aristonis.diwan.console.internal.LeakChecks;
 import org.aristonis.diwan.contracts.error.DiwanCoreErrorCode;
 import org.aristonis.diwan.contracts.error.DiwanException;
 import org.junit.jupiter.api.Test;
@@ -220,6 +221,23 @@ class CommandKernelTest {
                 result.errors());
         assertEquals(UnknownCommandReason.NO_SUCH_GROUP, thrown.reason());
         assertEquals("", thrown.command());
+    }
+
+    @Test
+    void theArgumentsAfterAnUnknownCommandNameAreNeverShown() {
+        CommandKernel kernel = CommandKernel.builder("shop", "1").build();
+        List<String> later = List.of("zqxfirst", "--password=" + SECRET, "zqxlast");
+
+        Result result = handle(kernel, "deploy", later.get(0), later.get(1), later.get(2));
+        DiwanConsoleUnknownCommandException thrown = assertThrows(
+                DiwanConsoleUnknownCommandException.class,
+                () -> kernel.call("deploy", later, sink()));
+
+        assertEquals(1, result.status());
+        assertEquals("diwan.console.UNKNOWN_COMMAND: unknown command deploy" + EOL,
+                result.errors());
+        assertEquals("", result.output());
+        LeakChecks.assertHoldsNowhere(thrown, "zqxfirst", SECRET, "zqxlast");
     }
 
     @Test
