@@ -31,10 +31,11 @@ import org.aristonis.diwan.console.terminal.Terminal;
  * <p>The process ends with the status that {@link CommandKernel#handle} gives: the status of the
  * command, or 1 for a failure. The end steps get the same status.
  *
- * <p>An {@code Error}, or a failure of the terminal, does not leave {@code main}. The end steps
- * get 1, the uncaught exception handler of the calling thread gets the failure, which by default
- * prints it as the JVM does, and the process ends with 1, also while threads of the application
- * still run.
+ * <p>An {@code Error}, or a failure of the terminal, does not leave {@code main}. The uncaught
+ * exception handler of the calling thread gets the failure, which by default prints it as the JVM
+ * does, and the process ends with 1, also while threads of the application still run. The end
+ * steps get 1 when the start steps had succeeded. A terminal that fails to give its writers or its
+ * colour answers fails before the start steps, so no step runs.
  *
  * <h2>Ctrl+C and kill</h2>
  *
@@ -141,10 +142,17 @@ public final class ConsoleMain {
                 () -> status[0] = kernel.handleStoppable(copy, terminal, stop),
                 stop::endStepsStarted,
                 () -> kernel.terminate(copy, status[0]),
+                // The run flushed before the end steps, which can write to the terminal too.
+                () -> flush(terminal),
                 stop::done,
                 hook::remove,
                 () -> kernel.release(stop));
         return status[0];
+    }
+
+    private static void flush(Terminal terminal) {
+        terminal.output().flush();
+        terminal.errors().flush();
     }
 
     private static void requireAll(

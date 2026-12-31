@@ -9,9 +9,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.io.BufferedWriter;
+import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import org.aristonis.diwan.console.terminal.Terminal;
 import org.junit.jupiter.api.Test;
 
 class ConsoleMainTest {
@@ -154,6 +158,49 @@ class ConsoleMainTest {
         assertThrows(NullPointerException.class,
                 () -> ConsoleMain.run(kernel, Arrays.asList("go", null), terminal));
         assertThrows(NullPointerException.class, () -> ConsoleMain.run(kernel, words, null));
+        assertEquals(List.of(), events);
+    }
+
+    @Test
+    void theTextOfAnEndStepIsFlushedToTheTerminal() {
+        StringWriter output = new StringWriter();
+        StringWriter errors = new StringWriter();
+        PrintWriter outputWriter = new PrintWriter(new BufferedWriter(output));
+        PrintWriter errorWriter = new PrintWriter(new BufferedWriter(errors));
+        Terminal terminal = new CommandKernelTerminalTest.FakeTerminal(false) {
+            @Override
+            public PrintWriter output() {
+                return outputWriter;
+            }
+
+            @Override
+            public PrintWriter errors() {
+                return errorWriter;
+            }
+        };
+        CommandKernel kernel = kernel(run -> 0, (words, status) -> {
+            outputWriter.print("done");
+            errorWriter.print("warned");
+        });
+
+        assertEquals(0, ConsoleMain.run(kernel, List.of("go"), terminal));
+        assertEquals("done", output.toString());
+        assertEquals("warned", errors.toString());
+    }
+
+    @Test
+    void aTerminalThatFailsBeforeTheRunStartsRunsNoStep() {
+        IllegalStateException failure = new IllegalStateException("no writer");
+        Terminal terminal = new CommandKernelTerminalTest.FakeTerminal(false) {
+            @Override
+            public PrintWriter output() {
+                throw failure;
+            }
+        };
+        CommandKernel kernel = kernel(run -> 0, recordedEnd());
+
+        assertSame(failure, assertThrows(IllegalStateException.class,
+                () -> ConsoleMain.run(kernel, List.of("go"), terminal)));
         assertEquals(List.of(), events);
     }
 
