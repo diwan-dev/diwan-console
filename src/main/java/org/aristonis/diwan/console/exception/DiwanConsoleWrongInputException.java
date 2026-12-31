@@ -31,6 +31,10 @@ public final class DiwanConsoleWrongInputException extends DiwanConsoleException
     private static final String POSITION = "position";
     private static final String CAUSE_TYPE = "causeType";
 
+    // Shown for every such word, because the message must not depend on what was typed.
+    private static final String VALUE_HINT = "; to give it as an argument, "
+            + "write -- after the options, then the word";
+
     /**
      * Creates the error for one wrong input. The list is copied.
      *
@@ -119,7 +123,7 @@ public final class DiwanConsoleWrongInputException extends DiwanConsoleException
         String input = names.isEmpty() ? "an input" : "input " + String.join(", ", names);
         String at = "at position " + position;
         return switch (reason) {
-            case UNKNOWN_OPTION -> "unknown option " + at;
+            case UNKNOWN_OPTION -> "unknown option " + at + VALUE_HINT;
             case TOO_MANY_ARGUMENTS -> "too many arguments, the first extra one is " + at;
             case MISSING -> "a required value is missing for " + input;
             case REPEATED -> input + " is given again " + at;
@@ -131,7 +135,8 @@ public final class DiwanConsoleWrongInputException extends DiwanConsoleException
                     "a value of " + input + " " + at + " starts with a dash, write it as "
                             + equalsForm(names);
             case JOINED_SHORT_OPTIONS ->
-                    "the word " + at + " joins short options, give each one as its own word";
+                    "the word " + at + " joins short options, give each one as its own word"
+                            + VALUE_HINT;
             case BAD_VALUE -> input + " does not accept the value " + at;
             case LOST_CHARACTER -> "the word " + at + " holds a character that was lost";
         };

@@ -134,7 +134,8 @@ class CommandCheckTest {
                 "         db:seed            Fill the database",
                 "         data:load (alias)  Load sample data",
                 "ERROR  users:prune: example \"users:prune --day=60\" does not work: "
-                        + "unknown option at position 1",
+                        + "unknown option at position 1; to give it as an argument, write -- "
+                        + "after the options, then the word",
                 "2 errors in 3 commands."), written.toString());
     }
 

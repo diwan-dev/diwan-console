@@ -1,7 +1,7 @@
 // --- about start ---
 // desc: Tests whole runs through the command kernel: lookup, contested names, start and end
 //   steps, failures, built-ins off, nested calls and quiet runs.
-// outline: CommandKernelTest, Result, handle, command, counting
+// outline: CommandKernelTest, Result, handle, command, counting, ordering
 // --- about end ---
 package org.aristonis.diwan.console;
 
@@ -29,6 +29,7 @@ import org.aristonis.diwan.console.exception.DiwanConsoleContestedCommandExcepti
 import org.aristonis.diwan.console.exception.DiwanConsoleReentrantBootstrapException;
 import org.aristonis.diwan.console.exception.DiwanConsoleUnknownCommandException;
 import org.aristonis.diwan.console.exception.UnknownCommandReason;
+import org.aristonis.diwan.console.input.Argument;
 import org.aristonis.diwan.console.input.Option;
 import org.aristonis.diwan.console.input.Values;
 import org.aristonis.diwan.console.internal.LeakChecks;
@@ -42,6 +43,7 @@ class CommandKernelTest {
     private static final String SECRET = "zqxsecret";
     private static final int LIMIT = 16;
     private static final int STATUS_OUT_OF_RANGE = 256;
+    private static final int UNREAD = 7;
 
     @Test
     void aCommandRunsByItsNameOrAlias() {
@@ -238,6 +240,37 @@ class CommandKernelTest {
                 result.errors());
         assertEquals("", result.output());
         LeakChecks.assertHoldsNowhere(thrown, "zqxfirst", SECRET, "zqxlast");
+    }
+
+    @Test
+    void aDashWordThatIsRefusedTellsHowToGiveItAsAnArgument() {
+        AtomicInteger seen = new AtomicInteger(UNREAD);
+        CommandKernel kernel = CommandKernel.builder("shop", "1").add(ordering(seen)).build();
+
+        Result single = handle(kernel, "order", "Tea", "-1");
+        Result joined = handle(kernel, "order", "Tea", "-12");
+
+        assertEquals(1, single.status());
+        assertEquals("diwan.console.WRONG_INPUT: unknown option at position 2;"
+                + " to give it as an argument, "
+                + "write -- after the options, then the word" + EOL, single.errors());
+        assertEquals(1, joined.status());
+        assertEquals("diwan.console.WRONG_INPUT: the word at position 2 joins short options,"
+                + " give each one as its own word; to give it as an argument, "
+                + "write -- after the options, then the word"
+                + EOL, joined.errors());
+        assertEquals(UNREAD, seen.get());
+    }
+
+    @Test
+    void aDashWordAfterTwoDashesIsReadAsAnArgument() {
+        AtomicInteger seen = new AtomicInteger(UNREAD);
+        CommandKernel kernel = CommandKernel.builder("shop", "1").add(ordering(seen)).build();
+
+        Result result = handle(kernel, "order", "Tea", "--", "-1");
+
+        assertEquals(0, result.status(), result.errors());
+        assertEquals(-1, seen.get());
     }
 
     @Test
@@ -603,6 +636,15 @@ class CommandKernelTest {
     private static Command counting(CommandSpec spec, AtomicInteger runs) {
         return Command.of(spec, run -> {
             runs.incrementAndGet();
+            return 0;
+        });
+    }
+
+    private static Command ordering(AtomicInteger seen) {
+        Argument<String> drink = Argument.required("drink", Values.text());
+        Argument<Integer> count = Argument.required("count", Values.integer());
+        return Command.of(CommandSpec.of("order").input(drink, count), run -> {
+            seen.set(run.get(count));
             return 0;
         });
     }

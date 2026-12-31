@@ -174,8 +174,9 @@ class CommandKernelQuestionTest {
         assertEquals(1, kernel.handle(List.of("both"), missing));
 
         assertEquals(List.of(), unknown.questions());
-        assertEquals("diwan.console.WRONG_INPUT: unknown option at position 1" + EOL,
-                unknown.errorText());
+        assertEquals("diwan.console.WRONG_INPUT: unknown option at position 1;"
+                + " to give it as an argument, "
+                + "write -- after the options, then the word" + EOL, unknown.errorText());
         assertEquals(List.of(), missing.questions());
         assertEquals("diwan.console.WRONG_INPUT: a required value is missing for input id, name"
                 + EOL, missing.errorText());

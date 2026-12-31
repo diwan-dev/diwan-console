@@ -54,7 +54,10 @@ class DiwanConsoleWrongInputExceptionTest {
     @Test
     void everyReasonHasItsOwnSentenceAndNoCause() {
         Map<WrongInputReason, String> sentences = new EnumMap<>(WrongInputReason.class);
-        sentences.put(WrongInputReason.UNKNOWN_OPTION, "unknown option at position 3");
+        sentences.put(
+                WrongInputReason.UNKNOWN_OPTION,
+                "unknown option at position 3; to give it as an argument, "
+                        + "write -- after the options, then the word");
         sentences.put(
                 WrongInputReason.TOO_MANY_ARGUMENTS,
                 "too many arguments, the first extra one is at position 3");
@@ -73,7 +76,8 @@ class DiwanConsoleWrongInputExceptionTest {
                         + " write it as --limit=VALUE");
         sentences.put(
                 WrongInputReason.JOINED_SHORT_OPTIONS,
-                "the word at position 3 joins short options, give each one as its own word");
+                "the word at position 3 joins short options, give each one as its own word;"
+                        + " to give it as an argument, write -- after the options, then the word");
         sentences.put(
                 WrongInputReason.BAD_VALUE,
                 "input limit does not accept the value at position 3");
