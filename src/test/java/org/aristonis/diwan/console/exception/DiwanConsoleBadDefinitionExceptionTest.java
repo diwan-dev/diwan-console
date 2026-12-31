@@ -50,8 +50,8 @@ class DiwanConsoleBadDefinitionExceptionTest {
         sentences.put(BadDefinitionReason.NULL_DEFAULT, "the default of input x is null");
         sentences.put(
                 BadDefinitionReason.BAD_CHOICE,
-                "x needs at least one constant, and for each a different word in the form of"
-                        + " an input name");
+                "the choice of x needs at least one constant, and for each a different word in the"
+                        + " form of an input name");
         sentences.put(BadDefinitionReason.RESERVED_NAME, "name x is reserved");
         sentences.put(
                 BadDefinitionReason.RESERVED_SHORT_NAME,
@@ -95,6 +95,17 @@ class DiwanConsoleBadDefinitionExceptionTest {
         assertEquals("{name=, reason=MISSING_DEFAULT_COMMAND}", error.context().toString());
         assertEquals(
                 PREFIX + "a default command is needed when the built-in commands are off",
+                error.getMessage());
+    }
+
+    @Test
+    void aChoiceWithoutAConstantTakesTheEmptyName() {
+        DiwanConsoleBadDefinitionException error =
+                new DiwanConsoleBadDefinitionException("", BadDefinitionReason.BAD_CHOICE);
+
+        assertEquals(
+                PREFIX + "a choice needs at least one constant, and for each a different word in"
+                        + " the form of an input name",
                 error.getMessage());
     }
 

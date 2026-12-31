@@ -28,8 +28,10 @@ public final class DiwanConsoleBadDefinitionException extends DiwanConsoleExcept
     /**
      * Creates the error for one wrong definition.
      *
-     * @param name the name at fault, as the developer wrote it; the empty text for
-     *     {@link BadDefinitionReason#MISSING_DEFAULT_COMMAND}, which has no name at fault
+     * @param name the name at fault, as the developer wrote it, which is the enum class for
+     *     {@link BadDefinitionReason#BAD_CHOICE}; the empty text for
+     *     {@link BadDefinitionReason#MISSING_DEFAULT_COMMAND} and for a choice without a constant,
+     *     which have no name at fault
      * @param reason what is wrong
      * @throws NullPointerException if an argument is {@code null}
      */
@@ -71,8 +73,9 @@ public final class DiwanConsoleBadDefinitionException extends DiwanConsoleExcept
             case REQUIRED_AFTER_OPTIONAL ->
                     "required argument " + name + " follows one that can be left out";
             case NULL_DEFAULT -> "the default of input " + name + " is null";
-            case BAD_CHOICE -> name + " needs at least one constant, and for each a different"
-                    + " word in the form of an input name";
+            case BAD_CHOICE -> (name.isEmpty() ? "a choice" : "the choice of " + name)
+                    + " needs at least one constant, and for each a different word in the form of"
+                    + " an input name";
             case RESERVED_NAME -> "name " + name + " is reserved";
             case RESERVED_SHORT_NAME -> "the short name of option " + name + " is reserved";
             case UNKNOWN_INPUT -> "input " + name + " is not declared by the command";

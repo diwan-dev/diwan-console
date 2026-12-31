@@ -112,25 +112,26 @@ class ValuesChoiceTest {
 
     @Test
     void noConstantsIsABadDefinition() {
-        assertBadChoice(() -> Values.<Color>choice());
+        assertBadChoice("", () -> Values.<Color>choice());
     }
 
     @Test
     void aNullConstantIsABadDefinition() {
-        assertBadChoice(() -> Values.choice(Color.DARK_BLUE, null));
+        assertBadChoice("Color", () -> Values.choice(Color.DARK_BLUE, null));
+        assertBadChoice("", () -> Values.<Color>choice((Color) null));
     }
 
     @Test
     void aConstantWhoseWordIsNoInputNameIsABadDefinition() {
-        assertBadChoice(() -> Values.choice(LeadingUnderscore._X));
-        assertBadChoice(() -> Values.choice(TrailingUnderscore.X_));
-        assertBadChoice(() -> Values.choice(DoubleUnderscore.A__B));
+        assertBadChoice("LeadingUnderscore", () -> Values.choice(LeadingUnderscore._X));
+        assertBadChoice("TrailingUnderscore", () -> Values.choice(TrailingUnderscore.X_));
+        assertBadChoice("DoubleUnderscore", () -> Values.choice(DoubleUnderscore.A__B));
     }
 
     @Test
     void twoEqualWordsAreABadDefinition() {
-        assertBadChoice(() -> Values.choice(SameWords.AB, SameWords.ab));
-        assertBadChoice(() -> Values.choice(Color.DARK_BLUE, Color.DARK_BLUE));
+        assertBadChoice("SameWords", () -> Values.choice(SameWords.AB, SameWords.ab));
+        assertBadChoice("Color", () -> Values.choice(Color.DARK_BLUE, Color.DARK_BLUE));
     }
 
     @Test
@@ -245,11 +246,11 @@ class ValuesChoiceTest {
         assertEquals(name, error.name());
     }
 
-    private static void assertBadChoice(Executable definition) {
+    private static void assertBadChoice(String name, Executable definition) {
         DiwanConsoleBadDefinitionException error =
                 assertThrows(DiwanConsoleBadDefinitionException.class, definition);
 
         assertEquals(BadDefinitionReason.BAD_CHOICE, error.reason());
-        assertEquals("choice", error.name());
+        assertEquals(name, error.name());
     }
 }

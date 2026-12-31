@@ -123,16 +123,16 @@ public final class Values {
             copy.add(constant);
         }
         if (copy.isEmpty()) {
-            throw badChoice();
+            throw badChoice(copy);
         }
         Map<String, E> byWord = new LinkedHashMap<>();
         for (E constant : copy) {
             if (constant == null) {
-                throw badChoice();
+                throw badChoice(copy);
             }
             String word = wordOf(constant);
             if (!Names.isInputName(word) || byWord.put(word, constant) != null) {
-                throw badChoice();
+                throw badChoice(copy);
             }
         }
         return new Type<E>(
@@ -185,8 +185,15 @@ public final class Values {
         return constant.name().toLowerCase(Locale.ROOT).replace('_', '-');
     }
 
-    private static DiwanConsoleBadDefinitionException badChoice() {
-        return new DiwanConsoleBadDefinitionException(CHOICE, BadDefinitionReason.BAD_CHOICE);
+    private static DiwanConsoleBadDefinitionException badChoice(List<? extends Enum<?>> constants) {
+        String name = "";
+        for (Enum<?> constant : constants) {
+            if (constant != null) {
+                name = constant.getDeclaringClass().getSimpleName();
+                break;
+            }
+        }
+        return new DiwanConsoleBadDefinitionException(name, BadDefinitionReason.BAD_CHOICE);
     }
 
     private static final class Type<T> implements ValueType<T> {
