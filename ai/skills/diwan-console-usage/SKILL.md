@@ -44,7 +44,7 @@ CommandKernel static CommandKernel.Builder builder(String name, String version)
     void terminate(List<String> words, int status)          // follows handle; ConsoleMain does it
     void requestStop()                                      // for good: the kernel is not reused
     void bootstrap()      List<String> commandNames()
-    int maxCallDepth()    int stopTimeout()    int questionTries()
+    int maxCallDepth()    Duration stopTimeout()    int questionTries()
 Builder       add(Command... commands)   addAll(List<Command> commands)
               config(ConfigFile file, ConfigSource env)     // or config(ConfigSource config)
               defaultCommand(String name)                   // without it: list

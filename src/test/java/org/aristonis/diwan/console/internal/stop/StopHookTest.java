@@ -12,6 +12,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -156,7 +157,7 @@ class StopHookTest {
         run.newScope().add(() -> ran.add("cleanup"));
         Thread command = commandWith(StopHookTest::exitFrames);
 
-        join(daemon(new StopHook(command, kernel, run, () -> LONG_LIMIT)));
+        join(daemon(new StopHook(command, kernel, run, () -> Duration.ofSeconds(LONG_LIMIT))));
 
         assertFalse(run.isRequested());
         assertFalse(kernel.isRequested());
@@ -169,7 +170,8 @@ class StopHookTest {
         run.takePart();
         Thread command = commandWith(
                 () -> exiting.get() ? exitFrames() : new StackTraceElement[0]);
-        Thread hook = daemon(new StopHook(command, kernel, run, () -> LONG_LIMIT));
+        Thread hook = daemon(new StopHook(command, kernel, run,
+                () -> Duration.ofSeconds(LONG_LIMIT)));
         awaitWaiting(hook);
 
         exiting.set(true);
@@ -190,7 +192,8 @@ class StopHookTest {
 
     @Test
     void addIsFalseWhenTheHookCannotBeAddedAndRemoveStaysQuiet() {
-        StopHook hook = new StopHook(Thread.currentThread(), kernel, run, () -> LONG_LIMIT,
+        StopHook hook = new StopHook(Thread.currentThread(), kernel, run,
+                () -> Duration.ofSeconds(LONG_LIMIT),
                 thread -> {
                     throw new IllegalStateException();
                 },
@@ -206,7 +209,8 @@ class StopHookTest {
     void theThreadThatWasAddedIsTheOneRemoved() {
         List<Thread> added = new ArrayList<>();
         List<Thread> removed = new ArrayList<>();
-        StopHook hook = new StopHook(Thread.currentThread(), kernel, run, () -> LONG_LIMIT,
+        StopHook hook = new StopHook(Thread.currentThread(), kernel, run,
+                () -> Duration.ofSeconds(LONG_LIMIT),
                 added::add, removed::add);
 
         assertTrue(hook.add());
@@ -218,7 +222,8 @@ class StopHookTest {
     }
 
     private StopHook hook(int limitSeconds) {
-        return new StopHook(Thread.currentThread(), kernel, run, () -> limitSeconds);
+        return new StopHook(Thread.currentThread(), kernel, run,
+                () -> Duration.ofSeconds(limitSeconds));
     }
 
     private static StackTraceElement[] exitFrames() {

@@ -11,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -201,7 +202,7 @@ class CommandKernelConfigTest {
 
     private static void assertSettings(CommandKernel kernel, int depth, int timeout, int tries) {
         assertEquals(
-                List.of(depth, timeout, tries),
+                List.of(depth, Duration.ofSeconds(timeout), tries),
                 List.of(kernel.maxCallDepth(), kernel.stopTimeout(), kernel.questionTries()));
     }
 

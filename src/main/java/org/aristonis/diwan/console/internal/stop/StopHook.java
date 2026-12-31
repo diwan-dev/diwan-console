@@ -5,10 +5,11 @@
 // --- about end ---
 package org.aristonis.diwan.console.internal.stop;
 
+import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import java.util.function.IntSupplier;
+import java.util.function.Supplier;
 
 /**
  * Turns the end of the process into a stop request for one kernel, and holds it back while the
@@ -24,7 +25,7 @@ public final class StopHook implements Runnable {
     private final Thread command;
     private final KernelStop kernel;
     private final RunStop run;
-    private final IntSupplier limitSeconds;
+    private final Supplier<Duration> limit;
     private final Consumer<? super Thread> adder;
     private final Consumer<? super Thread> remover;
     private final Thread hook;
@@ -35,23 +36,23 @@ public final class StopHook implements Runnable {
      * @param command the thread that runs the command
      * @param kernel the stop of the kernel
      * @param run the stop of the run
-     * @param limitSeconds the longest time to wait, asked when the process ends; zero does not
+     * @param limit the longest time to wait, asked when the process ends; zero does not
      *     wait
      * @throws NullPointerException if an argument is {@code null}
      */
-    public StopHook(Thread command, KernelStop kernel, RunStop run, IntSupplier limitSeconds) {
-        this(command, kernel, run, limitSeconds,
+    public StopHook(Thread command, KernelStop kernel, RunStop run, Supplier<Duration> limit) {
+        this(command, kernel, run, limit,
                 thread -> Runtime.getRuntime().addShutdownHook(thread),
                 thread -> Runtime.getRuntime().removeShutdownHook(thread));
     }
 
     // For tests: a running shutdown, which refuses both calls, cannot be produced in process.
-    StopHook(Thread command, KernelStop kernel, RunStop run, IntSupplier limitSeconds,
+    StopHook(Thread command, KernelStop kernel, RunStop run, Supplier<Duration> limit,
             Consumer<? super Thread> adder, Consumer<? super Thread> remover) {
         this.command = Objects.requireNonNull(command, "command");
         this.kernel = Objects.requireNonNull(kernel, "kernel");
         this.run = Objects.requireNonNull(run, "run");
-        this.limitSeconds = Objects.requireNonNull(limitSeconds, "limitSeconds");
+        this.limit = Objects.requireNonNull(limit, "limit");
         this.adder = adder;
         this.remover = remover;
         this.hook = new Thread(this, "diwan-console-stop");
@@ -92,21 +93,21 @@ public final class StopHook implements Runnable {
         Thread cleanups = new Thread(this::runCleanups, "diwan-console-cleanup");
         cleanups.setDaemon(true);
         cleanups.start();
-        long limit = TimeUnit.SECONDS.toNanos(limitSeconds.getAsInt());
+        long limitNanos = limit.get().toNanos();
         if (run.isTakingPart() || run.isInEndSteps()) {
-            awaitRun(start, limit);
+            awaitRun(start, limitNanos);
         }
     }
 
     // In slices, because a command that saw the stop can then exit by itself, and that exit
     // does not return before the hooks end.
-    private void awaitRun(long start, long limit) {
+    private void awaitRun(long start, long limitNanos) {
         try {
-            long left = limit - (System.nanoTime() - start);
+            long left = limitNanos - (System.nanoTime() - start);
             while (left > 0
                     && !run.awaitEnd(Math.min(SLICE_NANOS, left))
                     && !isExiting(command.getStackTrace())) {
-                left = limit - (System.nanoTime() - start);
+                left = limitNanos - (System.nanoTime() - start);
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();

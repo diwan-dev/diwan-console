@@ -1,10 +1,10 @@
 // --- about start ---
 // desc: The three settings of one kernel: read and checked on load, the defaults until then.
-// outline: Settings (defaults, of, load, maxCallDepth, stopTimeoutSeconds, questionTries),
-//   Values
+// outline: Settings (defaults, of, load, maxCallDepth, stopTimeout, questionTries), Values
 // --- about end ---
 package org.aristonis.diwan.console.internal.config;
 
+import java.time.Duration;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
@@ -97,7 +97,8 @@ public final class Settings {
         ConfigSource config = source.get().snapshot("");
         current = new Values(
                 read(config, MAX_CALL_DEPTH_KEY, DEFAULTS.maxCallDepth, 1),
-                read(config, STOP_TIMEOUT_KEY, DEFAULTS.stopTimeoutSeconds, 0),
+                Duration.ofSeconds(read(
+                        config, STOP_TIMEOUT_KEY, (int) DEFAULTS.stopTimeout.getSeconds(), 0)),
                 read(config, QUESTION_TRIES_KEY, DEFAULTS.questionTries, 1));
     }
 
@@ -111,12 +112,12 @@ public final class Settings {
     }
 
     /**
-     * Returns how many seconds a stop waits for a command.
+     * Returns how long a stop waits for a command.
      *
-     * @return at least 0, where 0 means no wait
+     * @return whole seconds, never negative, where zero means no wait
      */
-    public int stopTimeoutSeconds() {
-        return current.stopTimeoutSeconds;
+    public Duration stopTimeout() {
+        return current.stopTimeout;
     }
 
     /**
@@ -153,12 +154,12 @@ public final class Settings {
     private static final class Values {
 
         private final int maxCallDepth;
-        private final int stopTimeoutSeconds;
+        private final Duration stopTimeout;
         private final int questionTries;
 
-        private Values(int maxCallDepth, int stopTimeoutSeconds, int questionTries) {
+        private Values(int maxCallDepth, Duration stopTimeout, int questionTries) {
             this.maxCallDepth = maxCallDepth;
-            this.stopTimeoutSeconds = stopTimeoutSeconds;
+            this.stopTimeout = stopTimeout;
             this.questionTries = questionTries;
         }
     }

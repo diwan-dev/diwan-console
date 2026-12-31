@@ -46,8 +46,8 @@ import org.aristonis.diwan.console.terminal.Terminal;
  *
  * <ul>
  *   <li>A command that uses one of them gets time to end, together with its cleanups and the end
- *       steps, but never longer than {@link CommandKernel#stopTimeout()} seconds. A limit of 0
- *       means no wait.
+ *       steps, but never longer than {@link CommandKernel#stopTimeout()}. A limit of zero means
+ *       no wait.
  *   <li>A command that uses none of them is ended at once, and the end steps do not run.
  * </ul>
  *

@@ -63,7 +63,7 @@ class SettingsTest {
                 List.of(depth, timeout, tries),
                 List.of(
                         settings.maxCallDepth(),
-                        settings.stopTimeoutSeconds(),
+                        (int) settings.stopTimeout().getSeconds(),
                         settings.questionTries()));
     }
 
@@ -104,7 +104,7 @@ class SettingsTest {
         assertValues(
                 Settings.defaults(),
                 ConsoleKernel.DEFAULT_MAX_CALL_DEPTH,
-                CommandKernel.DEFAULT_STOP_TIMEOUT,
+                (int) CommandKernel.DEFAULT_STOP_TIMEOUT.getSeconds(),
                 CommandKernel.DEFAULT_QUESTION_TRIES);
     }
 

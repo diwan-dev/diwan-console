@@ -56,7 +56,8 @@ class ConsoleConfigFileTest {
         Map<String, Object> values = values(Map.of());
 
         assertEquals(ConsoleKernel.DEFAULT_MAX_CALL_DEPTH, values.get("max_call_depth"));
-        assertEquals(CommandKernel.DEFAULT_STOP_TIMEOUT, values.get("stop_timeout"));
+        assertEquals(
+                (int) CommandKernel.DEFAULT_STOP_TIMEOUT.getSeconds(), values.get("stop_timeout"));
         assertEquals(CommandKernel.DEFAULT_QUESTION_TRIES, values.get("question_tries"));
     }
 

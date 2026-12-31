@@ -8,6 +8,7 @@
 package org.aristonis.diwan.console;
 
 import java.io.PrintWriter;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -75,10 +76,10 @@ import org.aristonis.diwan.contracts.console.ConsoleKernel;
 public final class CommandKernel implements ConsoleKernel {
 
     /**
-     * How many seconds a stop waits for a command when nothing configures
-     * {@code console.stop_timeout}: {@value}.
+     * How long a stop waits for a command when nothing configures {@code console.stop_timeout}: 30
+     * seconds.
      */
-    public static final int DEFAULT_STOP_TIMEOUT = 30;
+    public static final Duration DEFAULT_STOP_TIMEOUT = Duration.ofSeconds(30);
 
     /**
      * How many answers one question takes when nothing configures
@@ -258,16 +259,16 @@ public final class CommandKernel implements ConsoleKernel {
     }
 
     /**
-     * Returns how many seconds the end of the process waits for a command that was asked to
-     * stop.
+     * Returns how long the end of the process waits for a command that was asked to stop.
      *
-     * <p>The key {@code console.stop_timeout} is read at bootstrap. Before that, and after a
-     * bootstrap that refused a setting, this returns {@value #DEFAULT_STOP_TIMEOUT}.
+     * <p>The key {@code console.stop_timeout}, a number of seconds, is read at bootstrap. Before
+     * that, and after a bootstrap that refused a setting, this returns
+     * {@link #DEFAULT_STOP_TIMEOUT}.
      *
-     * @return the seconds, at least 0, where 0 means no wait
+     * @return the limit in whole seconds, never negative; {@link Duration#ZERO} means no wait
      */
-    public int stopTimeout() {
-        return settings.stopTimeoutSeconds();
+    public Duration stopTimeout() {
+        return settings.stopTimeout();
     }
 
     /**
@@ -402,7 +403,7 @@ public final class CommandKernel implements ConsoleKernel {
          *   <li>{@code console.max_call_depth}, levels of commands that call each other: at
          *       least 1, default {@value ConsoleKernel#DEFAULT_MAX_CALL_DEPTH};
          *   <li>{@code console.stop_timeout}, seconds a stop waits for a command: at least 0,
-         *       where 0 means no wait, default {@value CommandKernel#DEFAULT_STOP_TIMEOUT};
+         *       where 0 means no wait, default 30;
          *   <li>{@code console.question_tries}, answers one question takes: at least 1, default
          *       {@value CommandKernel#DEFAULT_QUESTION_TRIES}.
          * </ul>
@@ -435,7 +436,7 @@ public final class CommandKernel implements ConsoleKernel {
          *   <li>{@code console.max_call_depth}, levels of commands that call each other: at
          *       least 1, default {@value ConsoleKernel#DEFAULT_MAX_CALL_DEPTH};
          *   <li>{@code console.stop_timeout}, seconds a stop waits for a command: at least 0,
-         *       where 0 means no wait, default {@value CommandKernel#DEFAULT_STOP_TIMEOUT};
+         *       where 0 means no wait, default 30;
          *   <li>{@code console.question_tries}, answers one question takes: at least 1, default
          *       {@value CommandKernel#DEFAULT_QUESTION_TRIES}.
          * </ul>
